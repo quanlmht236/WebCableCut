@@ -1,0 +1,22 @@
+# Temporary & backup files
+scratch/
+_backups/
+*.backup
+*.bak
+
+# Local agent / IDE tooling
+.agent/
+.agents/
+.impeccable/
+.vscode/
+.idea/
+
+# Dependencies & environment
+node_modules/
+.env
+.env.*
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db

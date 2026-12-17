@@ -1,0 +1,924 @@
+﻿// ==========================================
+// INVENTORY (STOCK), CABLE CATALOG & BOM ENGINE
+// ==========================================
+    function openAddStockModal() {
+      document.getElementById('editStockId').value = '';
+      document.getElementById('modalStockTitle').textContent = 'Nhập Cuộn / Lô Cáp Mới';
+      document.getElementById('inputStockLot').value = `DRUM-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
+      document.getElementById('inputStockMeters').value = '';
+      document.getElementById('inputStockDate').value = new Date().toISOString().split('T')[0];
+      document.getElementById('inputStockNote').value = 'Nhập từ kho trung tâm';
+      openModal('modalAddStock');
+    }
+    function editStock(id) {
+      const s = AppState.stock.find(item => item.id === id); if (!s) return;
+      document.getElementById('editStockId').value = s.id;
+      document.getElementById('modalStockTitle').textContent = `Điều Chỉnh Lô ${s.lotId}`;
+      document.getElementById('inputStockLot').value = s.lotId;
+      document.getElementById('inputStockCableCodeSelect').value = s.cableCode;
+      document.getElementById('inputStockMeters').value = s.totalMeters;
+      document.getElementById('inputStockDate').value = s.date || '';
+      document.getElementById('inputStockNote').value = s.note || '';
+      openModal('modalAddStock');
+    }
+    async function deleteStock(id) {
+      const s = AppState.stock.find(item => item.id === id);
+      if (!s) return;
+      const ok = await openConfirmDialog({
+        title: `Xóa Lô Cáp: ${s.lotId}`,
+        subtitle: `Bạn có chắc chắn muốn xóa lô cáp này khỏi kho xưởng?`,
+        itemHtml: `
+          <div class="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+            <div class="font-bold font-mono text-slate-800 dark:text-slate-100">${escapeHtml(s.lotId)} • Mã: ${escapeHtml(s.cableCode)}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Chiều dài: ${Number(s.totalMeters).toLocaleString()}m • Nhập: ${s.date || '---'}</div>
+          </div>
+        `,
+        confirmText: '🗑️ Xác Nhận Xóa Lô',
+        confirmIcon: '📦',
+        confirmType: 'danger'
+      });
+      if (!ok) return;
+      AppState.stock = AppState.stock.filter(item => item.id !== id);
+      saveState();
+      renderStock();
+      showToast('Đã xóa lô cáp ' + s.lotId, '🗑️');
+    }
+    function saveStockForm() {
+      const id = document.getElementById('editStockId').value;
+      const lot = document.getElementById('inputStockLot').value.trim();
+      const code = document.getElementById('inputStockCableCodeSelect').value;
+      const meters = Number(document.getElementById('inputStockMeters').value);
+      const date = document.getElementById('inputStockDate').value;
+      const note = document.getElementById('inputStockNote').value.trim();
+      if (!lot || !meters || meters <= 0) { alert('Vui lòng nhập mã lô và số mét hợp lệ!'); return; }
+      if (id) {
+        const idx = AppState.stock.findIndex(s => s.id === id);
+        if (idx >= 0) { AppState.stock[idx] = { ...AppState.stock[idx], lotId: lot, cableCode: code, totalMeters: meters, date, note }; showToast(`Đã cập nhật lô ${lot}`, '✓'); }
+      } else {
+        AppState.stock.push({ id: 'st_' + Date.now(), lotId: lot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, note });
+        showToast(`Đã nhập lô ${lot} (${meters.toLocaleString()}m)`, '✓');
+      }
+      saveState(); closeModal('modalAddStock');
+    }
+    function openAddCableTypeModal() {
+      document.getElementById('editCableTypeId').value = '';
+      document.getElementById('modalCableTypeTitle').textContent = 'Thêm Mã Cáp Mới';
+      document.getElementById('inputCableCode').value = ''; document.getElementById('inputCableName').value = '';
+      document.getElementById('inputCableFibers').value = '12'; document.getElementById('inputCableStandard').value = 'SM G657A1'; document.getElementById('inputCableJacket').value = 'LSZH';
+      openModal('modalAddCableType');
+    }
+    function editCableType(id) {
+      const c = AppState.cableCatalog.find(item => item.id === id); if (!c) return;
+      document.getElementById('editCableTypeId').value = c.id; document.getElementById('modalCableTypeTitle').textContent = `Sửa Mã Cáp ${c.code}`;
+      document.getElementById('inputCableCode').value = c.code; document.getElementById('inputCableName').value = c.name;
+      document.getElementById('inputCableFibers').value = c.fibers; document.getElementById('inputCableStandard').value = c.standard || ''; document.getElementById('inputCableJacket').value = c.jacket || '';
+      openModal('modalAddCableType');
+    }
+    async function deleteCableType(id) {
+      const c = AppState.cableCatalog.find(item => item.id === id);
+      if (!c) return;
+      const ok = await openConfirmDialog({
+        title: `Xóa Mã Cáp: ${c.code}`,
+        subtitle: `Bạn có chắc muốn xóa mã cáp "${c.code}" khỏi danh mục chuẩn?`,
+        itemHtml: `
+          <div class="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+            <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(c.code)} - ${escapeHtml(c.name || '')}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">${c.fibers} sợi • Chuẩn: ${c.standard || '---'} • Vỏ: ${c.jacket || '---'}</div>
+          </div>
+        `,
+        confirmText: '🗑️ Xác Nhận Xóa Mã Cáp',
+        confirmIcon: '🔌',
+        confirmType: 'danger'
+      });
+      if (!ok) return;
+      AppState.cableCatalog = AppState.cableCatalog.filter(item => item.id !== id);
+      saveState();
+      renderCatalog();
+      showToast(`Đã xóa ${c.code}`, '🗑️');
+    }
+    function saveCableTypeForm() {
+      const id = document.getElementById('editCableTypeId').value;
+      const code = document.getElementById('inputCableCode').value.trim(); const name = document.getElementById('inputCableName').value.trim();
+      const fibers = parseInt(document.getElementById('inputCableFibers').value, 10) || 12;
+      const standard = document.getElementById('inputCableStandard').value.trim(); const jacket = document.getElementById('inputCableJacket').value.trim();
+      if (!code || !name) { alert('Vui lòng nhập mã cáp và tên mô tả!'); return; }
+      if (id) {
+        const idx = AppState.cableCatalog.findIndex(item => item.id === id);
+        if (idx >= 0) { AppState.cableCatalog[idx] = { ...AppState.cableCatalog[idx], code, name, fibers, standard, jacket }; showToast(`Đã cập nhật ${code}`, '✓'); }
+      } else {
+        if (AppState.cableCatalog.some(c => c.code.toUpperCase() === code.toUpperCase())) { alert('Mã cáp đã tồn tại!'); return; }
+        AppState.cableCatalog.push({ id: 'cc_' + Date.now(), code, name, fibers, standard, jacket }); showToast(`Đã thêm ${code}`, '✓');
+      }
+      saveState(); closeModal('modalAddCableType');
+    }
+    function calcTotalMeters() {
+      const len = Number(document.getElementById('inputWoLength').value) || 0;
+      const qty = Number(document.getElementById('inputWoQty').value) || 0;
+      const total = Math.round(len * qty * 10) / 10;
+      document.getElementById('labelTotalMeters').textContent = `${total.toLocaleString()} m`;
+    }
+
+    function getF1SheetData() {
+      try {
+        const cached = localStorage.getItem('cached_plan_cable_data') || localStorage.getItem('cached_f1_data');
+        if (cached) {
+          const p = JSON.parse(cached);
+          if (Array.isArray(p) && p.length >= 300) return p;
+        }
+      } catch (e) {}
+      return DEFAULT_F1_DATA;
+    }
+    function initF1Datalist() {
+      const data = AppState.f1SheetData || getF1SheetData(); AppState.f1SheetData = data;
+      const datalist = document.getElementById('listF1Wos');
+      if (datalist) datalist.innerHTML = data.map(item => `<option value="${item.wo}">${item.wo} | ${item.pn} | ${item.customer || ''} (SL: ${item.qty || 0})</option>`).join('');
+      const badge = document.getElementById('f1StatusBadge'); if (badge) badge.textContent = `${data.length} WO khả dụng`;
+    }
+    function getFixedFamilyBomLength(pn) {
+      const cleanPN = (pn || '').trim().toUpperCase();
+      if (!/(?:^|-)961(?:32|41|44)(?:-|$)/i.test(cleanPN)) return null;
+      const m = cleanPN.match(/(\d{3})$/);
+      if (!m) return null;
+      const baseMeters = parseInt(m[1], 10);
+      if (!baseMeters || baseMeters <= 0) return null;
+      return {
+        baseMeters,
+        length: Math.round(baseMeters * 1.02 * 100) / 100
+      };
+    }
+    window.getFixedFamilyBomLength = getFixedFamilyBomLength;
+
+    function getBomLookup(pn, desc) {
+      const cleanPN = (pn || '').trim().toUpperCase();
+      const bomMap = AppState.bomData || DEFAULT_BOM_DATA || {};
+      const fixedRule = getFixedFamilyBomLength(cleanPN);
+      if (cleanPN && bomMap[cleanPN]) {
+        const entry = bomMap[cleanPN];
+        const exactLen = fixedRule ? fixedRule.length : (Math.round(Number(entry.m) * 100) / 100);
+        const exactSrc = fixedRule
+          ? `BOM (${fixedRule.baseMeters}m × 1.02 = ${fixedRule.length}m)`
+          : ('BOM Chính Xác (' + entry.q + ' ' + entry.u + ')');
+        return {
+          matched: true,
+          source: exactSrc,
+          length: exactLen,
+          cableCode: entry.c,
+          cableName: entry.n || ''
+        };
+      }
+      // Tầng 2: Tìm theo họ P/N (2 cụm đầu, VD: 942-96120) để lấy đúng mã cáp thô trong BOM
+      let familyCableCode = null;
+      let familyCableName = '';
+      if (cleanPN.includes('-')) {
+        const parts = cleanPN.split('-');
+        if (parts.length >= 2) {
+          const prefix = parts[0] + '-' + parts[1] + '-';
+          for (const k in bomMap) {
+            if (k.startsWith(prefix)) {
+              familyCableCode = bomMap[k].c;
+              familyCableName = bomMap[k].n || '';
+              break;
+            }
+          }
+        }
+      }
+      // Nội suy chiều dài từ P/N
+      let calcLen = 10;
+      let lenSource = 'Mặc định 10m';
+      // Quy tắc chuẩn xưởng: các mã họ 96132, 96141, 96144 -> lấy 3 số cuối * 1.02 = số mét BOM
+      const matchF = cleanPN.match(/-F0*(\d+(\.\d+)?)$/i);
+      const matchM = cleanPN.match(/-(?:10|11|12|M)0*(\d+(\.\d+)?)$/i);
+
+      if (fixedRule) {
+        calcLen = fixedRule.length;
+        lenSource = `Công thức 96132/96141/96144 (${fixedRule.baseMeters}m × 1.02)`;
+      } else if (matchF && matchF[1]) {
+        const ftVal = parseFloat(matchF[1]);
+        // Cộng ~1.8% bù hao hụt cắt theo chuẩn BOM thực tế
+        calcLen = Math.round(ftVal * 0.3048 * 1.018 * 100) / 100;
+        lenSource = `Nội suy từ ${ftVal}ft (+hao hụt)`;
+      } else if (matchM && matchM[1]) {
+        const mVal = parseFloat(matchM[1]);
+        calcLen = Math.round(mVal * 1.02 * 100) / 100;
+        lenSource = `Nội suy từ ${mVal}m (+hao hụt)`;
+      }
+      return {
+        matched: false,
+        source: familyCableCode ? `Họ BOM (${familyCableCode}) • ${lenSource}` : lenSource,
+        length: calcLen,
+        cableCode: familyCableCode || matchCableCodeFallback(desc, cleanPN),
+        cableName: familyCableName
+      };
+    }
+
+    function matchCableCodeFallback(desc, pn) {
+      const text = ((desc || '') + ' ' + (pn || '')).toUpperCase();
+      if (text.includes('1728F')) { const f = AppState.cableCatalog.find(c => c.code === '33-2150-16' || c.fibers === 1728); if (f) return f.code; }
+      if (text.includes('576F')) { const f = AppState.cableCatalog.find(c => c.code === '33-2158-576-16' || c.fibers === 576); if (f) return f.code; }
+      if (text.includes('288F') || text.includes('288')) { const f = AppState.cableCatalog.find(c => c.code === '33-2126-16' || c.fibers === 288 || c.code.includes('288')); if (f) return f.code; }
+      if (text.includes('24F') || text.includes('OM4')) { const f = AppState.cableCatalog.find(c => c.fibers === 24 || c.code.includes('24')); if (f) return f.code; }
+      if (text.includes('2F') || text.includes('ZIP')) { const f = AppState.cableCatalog.find(c => c.fibers === 2 || c.code.includes('2F')); if (f) return f.code; }
+      return AppState.cableCatalog[0] ? AppState.cableCatalog[0].code : 'CABLE-12F-SM';
+    }
+
+    function matchCableCode(desc, pn) {
+      return getBomLookup(pn, desc).cableCode;
+    }
+
+    function extractLengthFromPN(pn, desc) {
+      return getBomLookup(pn, desc).length;
+    }
+
+    function onWoPnInput(pnVal) {
+      const clean = (pnVal || '').trim();
+      const badge = document.getElementById('bomMatchBadge');
+      if (!clean) {
+        if (badge) { badge.textContent = 'Tự động tra BOM'; badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold'; }
+        return;
+      }
+      const info = getBomLookup(clean, '');
+      if (info.cableCode) {
+        ensureCableInCatalog(info.cableCode, info.cableName);
+        renderCableDropdowns();
+        document.getElementById('inputWoCableSelect').value = info.cableCode;
+      }
+      document.getElementById('inputWoLength').value = info.length;
+      if (badge) {
+        if (info.matched) {
+          badge.textContent = `✓ Khớp BOM: ${info.length}m/cái • Cáp ${info.cableCode}`;
+          badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold border border-emerald-300';
+        } else {
+          badge.textContent = `⚡ ${info.source}: ${info.length}m/cái`;
+          badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold border border-amber-200';
+        }
+      }
+      calcTotalMeters();
+    }
+
+    function ensureCableInCatalog(code, name) {
+      if (!code) return;
+      const exists = AppState.cableCatalog.some(c => c.code.toUpperCase() === code.toUpperCase());
+      if (!exists) {
+        const mFib = (name || '').match(/(\d+)F/i);
+        const fibers = mFib ? parseInt(mFib[1], 10) : 12;
+        AppState.cableCatalog.push({
+          id: 'cc_bom_' + Date.now() + '_' + Math.random().toString(36).substr(2, 3),
+          code: code,
+          name: name || ('Cáp BOM ' + code),
+          fibers: fibers,
+          standard: 'SM G657A1',
+          jacket: 'LSZH'
+        });
+      }
+    }
+    function checkF1AutoFill(woNum) {
+      if (!woNum) return;
+      const item = (AppState.f1SheetData || getF1SheetData()).find(d => String(d.wo).trim() === woNum.trim());
+      if (item) applyF1Item(item);
+    }
+    function onF1SearchInput(val) {
+      if (!val) return;
+      const item = (AppState.f1SheetData || getF1SheetData()).find(d => String(d.wo).trim() === val.trim() || (d.pn && d.pn.toUpperCase() === val.trim().toUpperCase()));
+      if (item) applyF1Item(item);
+    }
+    function applyF1Lookup() {
+      const val = (document.getElementById('inputSearchF1').value || document.getElementById('inputWoNumber').value || '').trim();
+      if (!val) { alert('Vui lòng nhập mã WO hoặc chọn từ danh sách!'); return; }
+      const item = (AppState.f1SheetData || getF1SheetData()).find(d => String(d.wo).trim() === val || (d.pn && d.pn.toUpperCase() === val.toUpperCase()));
+      if (item) { applyF1Item(item); showToast(`Đã tải dữ liệu WO ${item.wo} từ Plan Cable Cutting!`, '⚡'); } else { alert(`Không tìm thấy WO "${val}"!`); }
+    }
+    function applyF1Item(item) {
+      document.getElementById('inputWoNumber').value = item.wo || ''; document.getElementById('inputWoPN').value = item.pn || '';
+      if (item.qty) document.getElementById('inputWoQty').value = item.qty;
+      const bomInfo = getBomLookup(item.pn, item.desc);
+      ensureCableInCatalog(bomInfo.cableCode, bomInfo.cableName);
+      renderCableDropdowns();
+      document.getElementById('inputWoLength').value = bomInfo.length;
+      if (bomInfo.cableCode) document.getElementById('inputWoCableSelect').value = bomInfo.cableCode;
+      onWoPnInput(item.pn);
+      if (item.ngayXuat) {
+        let dStr = item.ngayXuat.trim();
+        if (dStr.includes('/')) { const p = dStr.split('/'); if (p.length === 3) { dStr = `${p[2].length === 2 ? '20' + p[2] : p[2]}-${p[0].padStart(2, '0')}-${p[1].padStart(2, '0')}`; } }
+        document.getElementById('inputWoDueDate').value = dStr;
+      }
+      const box = document.getElementById('boxF1Preview');
+      if (box) {
+        box.classList.remove('hidden'); document.getElementById('f1PreviewCust').textContent = item.customer || 'Khách hàng';
+        document.getElementById('f1PreviewLine').textContent = item.line || 'Line F1/F3.1'; document.getElementById('f1PreviewDesc').textContent = item.desc || item.pn || '';
+        document.getElementById('f1PreviewQty').textContent = (item.qty || 0).toLocaleString(); document.getElementById('f1PreviewDate').textContent = item.ngayXuat || 'Theo kế hoạch';
+      }
+      calcTotalMeters();
+    }
+    let selectedF1Wos = new Set();
+    function openModalImportF1() {
+      selectedF1Wos.clear(); document.getElementById('checkAllF1').checked = false; document.getElementById('countSelectedF1').textContent = '0';
+      document.getElementById('filterF1Search').value = ''; 
+      document.getElementById('filterF1Line').value = 'ALL';
+      const sizeEl = document.getElementById('filterF1Size'); if (sizeEl) sizeEl.value = 'ALL';
+      renderF1ImportTable(); openModal('modalImportF1');
+    }
+    function renderF1ImportTable() {
+      const tbody = document.getElementById('tbodyF1Import'); const search = (document.getElementById('filterF1Search').value || '').trim().toLowerCase();
+      const lineFilter = document.getElementById('filterF1Line').value; 
+      const sizeFilter = document.getElementById('filterF1Size')?.value || 'ALL';
+      const data = AppState.f1SheetData || getF1SheetData();
+      const filtered = data.filter(item => {
+        const normLine = (typeof getWoLineRemark === 'function') ? getWoLineRemark(item) : String(item.line || '').trim().toUpperCase();
+        if (lineFilter !== 'ALL' && normLine !== lineFilter) return false;
+        const bomInfo = getBomLookup(item.pn, item.desc);
+        const len = bomInfo.length || 10;
+        const total = Math.round((item.qty || 0) * len * 10) / 10;
+
+        if (sizeFilter === 'SMALL_50' && len > 50) return false;
+        if (sizeFilter === 'SMALL_100' && len > 100) return false;
+        if (sizeFilter === 'SMALL_500' && total > 500) return false;
+        if (sizeFilter === 'LARGE' && total <= 500) return false;
+
+        if (search) { const m1 = String(item.wo).toLowerCase().includes(search); const m2 = (item.pn || '').toLowerCase().includes(search); const m3 = (item.customer || '').toLowerCase().includes(search); const m4 = normLine.toLowerCase().includes(search); if (!m1 && !m2 && !m3 && !m4) return false; }
+        return true;
+      });
+      if (filtered.length === 0) { tbody.innerHTML = '<tr><td colspan="11" class="text-center py-8 text-slate-400">Không tìm thấy lệnh nào phù hợp</td></tr>'; return; }
+      tbody.innerHTML = filtered.map(item => {
+        const isChecked = selectedF1Wos.has(String(item.wo));
+        const bomInfo = getBomLookup(item.pn, item.desc);
+        const normLine = (typeof getWoLineRemark === 'function') ? getWoLineRemark(item) : (item.line || 'F3.1');
+        const badgeCls = (typeof getWoLineBadgeClass === 'function') ? getWoLineBadgeClass(normLine) : 'bg-purple-50 text-purple-700 border-purple-200';
+        const lineBadge = `<span class="px-2 py-0.5 rounded border font-bold text-[10px] ${badgeCls}" title="${escapeHtml(item.line || normLine)}">${escapeHtml(normLine || '-')}</span>`;
+        return `<tr class="hover:bg-slate-50 transition-colors cursor-pointer" onclick="toggleF1RowCheck('${item.wo}', event)">
+          <td class="px-3 py-2 text-center" onclick="event.stopPropagation()"><input type="checkbox" value="${item.wo}" ${isChecked ? 'checked' : ''} onchange="onF1CheckboxChange('${item.wo}', this.checked)" class="rounded text-blue-600 cursor-pointer" /></td>
+          <td class="px-3 py-2 font-mono font-bold text-slate-800">${item.wo}</td>
+          <td class="px-3 py-2 font-mono font-semibold text-blue-600">${item.pn || ''}</td>
+          <td class="px-3 py-2 text-slate-700 max-w-[150px] truncate" title="${item.customer || ''}">${item.customer || ''}</td>
+          <td class="px-3 py-2 text-slate-600 max-w-[220px] truncate" title="${item.desc || ''}">${item.desc || ''}</td>
+          <td class="px-3 py-2 text-center">${lineBadge}</td>
+          <td class="px-3 py-2 font-mono text-[11px]"><span class="px-1.5 py-0.5 rounded ${bomInfo.matched ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold' : 'bg-slate-100 text-slate-700'}">${escapeHtml(bomInfo.cableCode)}</span></td>
+          <td class="px-3 py-2 text-right font-mono ${bomInfo.matched ? 'text-emerald-700 font-bold' : 'text-amber-700'}" title="${escapeHtml(bomInfo.source)}">${bomInfo.length}m ${bomInfo.matched ? '✓' : '≈'}</td>
+          <td class="px-3 py-2 text-right font-mono font-bold">${(item.qty || 0).toLocaleString()}</td>
+          <td class="px-3 py-2 text-right font-mono font-bold text-blue-700">${Math.round((item.qty || 0) * bomInfo.length * 10) / 10}m</td>
+          <td class="px-3 py-2 text-center text-slate-500">${item.ngayXuat || '-'}</td>
+        </tr>`;
+      }).join('');
+    }
+    function selectF1SmallWos(maxLen = 100) {
+      const data = AppState.f1SheetData || getF1SheetData();
+      let countAdded = 0;
+      data.forEach(item => {
+        const bomInfo = getBomLookup(item.pn, item.desc);
+        const len = bomInfo.length || 10;
+        const total = Math.round((item.qty || 0) * len * 10) / 10;
+        if (len <= maxLen || (maxLen === 100 && total <= 500)) {
+          selectedF1Wos.add(String(item.wo));
+          countAdded++;
+        }
+      });
+      updateF1SelectedCount();
+      renderF1ImportTable();
+      showToast(`Đã chọn ${selectedF1Wos.size} lệnh WO nhỏ (≤ ${maxLen}m)!`, '⚡');
+    }
+    window.selectF1SmallWos = selectF1SmallWos;
+    function filterF1ImportTable() { renderF1ImportTable(); }
+    function toggleF1RowCheck(wo, evt) { if (selectedF1Wos.has(wo)) selectedF1Wos.delete(wo); else selectedF1Wos.add(wo); updateF1SelectedCount(); renderF1ImportTable(); }
+    function onF1CheckboxChange(wo, checked) { if (checked) selectedF1Wos.add(wo); else selectedF1Wos.delete(wo); updateF1SelectedCount(); }
+    function toggleSelectAllF1(checked) { const data = AppState.f1SheetData || getF1SheetData(); if (checked) data.forEach(item => selectedF1Wos.add(String(item.wo))); else selectedF1Wos.clear(); updateF1SelectedCount(); renderF1ImportTable(); }
+    function updateF1SelectedCount() { document.getElementById('countSelectedF1').textContent = selectedF1Wos.size; }
+    function importSelectedF1WOs() {
+      if (selectedF1Wos.size === 0) { alert('Vui lòng chọn ít nhất 1 WO để nhập!'); return; }
+      const data = AppState.f1SheetData || getF1SheetData(); let count = 0;
+      selectedF1Wos.forEach(woNum => {
+        const item = data.find(d => String(d.wo) === String(woNum));
+        if (item) {
+          const exists = AppState.wos.find(w => String(w.woNumber) === String(item.wo));
+          const bomInfo = getBomLookup(item.pn, item.desc);
+          ensureCableInCatalog(bomInfo.cableCode, bomInfo.cableName);
+          const len = bomInfo.length; const qty = item.qty || 1;
+          const code = bomInfo.cableCode; const total = Math.round(len * qty * 10) / 10;
+          if (!exists) {
+            AppState.wos.push({ id: 'wo_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4), woNumber: item.wo, pn: item.pn || '', cableCode: code, length: len, qty: qty, totalMeters: total, cutMeters: 0, status: 'pending', dueDate: item.ngayXuat || new Date().toISOString().split('T')[0], customer: item.customer, desc: item.desc, line: item.line, capDaCat: item.capDaCat || 0 });
+            count++;
+          }
+        }
+      });
+      saveState(); closeModal('modalImportF1'); showToast(`Đã nhập ${count} WO từ Plan Cable Cutting!`, '🎉');
+    }
+
+
+    // ==========================================
+    // QUẢN LÝ BẢNG ĐỊNH MỨC BOM & ĐỒNG BỘ FIRESTORE (doc: bom_catalog)
+    // ==========================================
+    function openBomManagerModal() {
+      updateBomBadges();
+      const searchEl = document.getElementById('inputSearchBomModal');
+      if (searchEl) searchEl.value = '';
+      renderBomTable();
+      openModal('modalBomManager');
+    }
+
+    function renderBomTable() {
+      const tbody = document.getElementById('bomTableBody');
+      if (!tbody) return;
+      const q = (document.getElementById('inputSearchBomModal')?.value || '').trim().toUpperCase();
+      const bomMap = AppState.bomData || DEFAULT_BOM_DATA || {};
+      const keys = Object.keys(bomMap).filter(pn => {
+        if (!q) return true;
+        const item = bomMap[pn];
+        return pn.includes(q) || (item.c && item.c.toUpperCase().includes(q)) || (item.n && item.n.toUpperCase().includes(q));
+      });
+
+      const displayKeys = keys.slice(0, 120); // Hiển thị tối đa 120 dòng để mượt giao diện
+      if (displayKeys.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-400">Không tìm thấy mã P/N nào khớp từ khóa</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = displayKeys.map(pn => {
+        const it = bomMap[pn];
+        return `
+          <tr class="hover:bg-slate-50 transition-colors">
+            <td class="px-3 py-2 font-mono font-bold text-slate-900">${escapeHtml(pn)}</td>
+            <td class="px-3 py-2 font-mono font-semibold text-blue-700"><span class="px-2 py-0.5 rounded bg-blue-50 border border-blue-200">${escapeHtml(it.c)}</span></td>
+            <td class="px-3 py-2 text-slate-600 max-w-[220px] truncate" title="${escapeHtml(it.n || '')}">${escapeHtml(it.n || '-')}</td>
+            <td class="px-3 py-2 text-right font-mono text-slate-600">${it.q} ${escapeHtml(it.u || 'mt')}</td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-emerald-700">${Number(it.m).toFixed(3)} m</td>
+            <td class="px-3 py-2 text-right space-x-1">
+              <button type="button" onclick="fillBomEditForm('${escapeHtml(pn)}')" class="p-1 text-slate-400 hover:text-blue-600 cursor-pointer" title="Sửa mã này">✏️</button>
+              <button type="button" onclick="deleteBomEntry('${escapeHtml(pn)}')" class="p-1 text-slate-400 hover:text-rose-600 cursor-pointer" title="Xóa mã này">🗑️</button>
+            </td>
+          </tr>
+        `;
+      }).join('') + (keys.length > 120 ? `<tr><td colspan="6" class="p-2.5 text-center text-[11px] text-slate-400 bg-slate-50">Đang hiển thị 120 / ${keys.length.toLocaleString()} mã P/N. Hãy gõ ô tìm kiếm để lọc nhanh mã cần tìm.</td></tr>` : '');
+    }
+
+    function fillBomEditForm(pn) {
+      const it = (AppState.bomData || {})[pn];
+      if (!it) return;
+      document.getElementById('inputBomEditPN').value = pn;
+      document.getElementById('inputBomEditCable').value = it.c || '';
+      document.getElementById('inputBomEditName').value = it.n || '';
+      document.getElementById('inputBomEditQty').value = it.q || it.m || 1;
+      document.getElementById('inputBomEditUom').value = (it.u || 'mt').toLowerCase();
+    }
+
+    async function saveManualBomItem() {
+      const pn = (document.getElementById('inputBomEditPN')?.value || '').trim().toUpperCase();
+      const cable = (document.getElementById('inputBomEditCable')?.value || '').trim();
+      const name = (document.getElementById('inputBomEditName')?.value || '').trim();
+      const qty = parseFloat(document.getElementById('inputBomEditQty')?.value);
+      const uom = (document.getElementById('inputBomEditUom')?.value || 'mt').toLowerCase();
+
+      if (!pn || !cable || isNaN(qty) || qty <= 0) {
+        alert('Vui lòng nhập đầy đủ P/N thành phẩm, Mã cáp thô (item no) và Định mức (>0)!');
+        return;
+      }
+
+      const meters = uom === 'ft' ? Math.round(qty * 0.3048 * 10000) / 10000 : Math.round(qty * 10000) / 10000;
+      if (!AppState.bomData) AppState.bomData = { ...DEFAULT_BOM_DATA };
+      AppState.bomData[pn] = { c: cable, n: name || ('CABLE ' + cable), m: meters, q: qty, u: uom };
+
+      ensureCableInCatalog(cable, name);
+      await syncBomToFirestoreCloud();
+      renderBomTable();
+      renderAll();
+      showToast(`Đã lưu BOM cho P/N ${pn} (${meters}m/cái)!`, '✅');
+    }
+
+    async function deleteBomEntry(pn) {
+      const it = (AppState.bomData || {})[pn];
+      const ok = await openConfirmDialog({
+        title: `Xóa P/N: ${pn}`,
+        subtitle: `Bạn có chắc muốn xóa mã P/N "${pn}" khỏi bảng định mức BOM?`,
+        itemHtml: it ? `
+          <div class="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+            <div class="font-bold text-slate-800 dark:text-slate-100">P/N: ${escapeHtml(pn)}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Mã cáp: ${escapeHtml(it.cableCode || it.component || '---')} • Chiều dài: ${it.lengthMeters ? it.lengthMeters + 'm' : (it.lengthFt + ' ft')}</div>
+          </div>
+        ` : '',
+        confirmText: '🗑️ Xác Nhận Xóa P/N',
+        confirmIcon: '📋',
+        confirmType: 'danger'
+      });
+      if (!ok) return;
+
+      if (AppState.bomData && AppState.bomData[pn]) {
+        delete AppState.bomData[pn];
+        await syncBomToFirestoreCloud();
+        renderBomTable();
+        updateBomBadges();
+        showToast(`Đã xóa ${pn} khỏi BOM`, '🗑️');
+      }
+    }
+
+    async function syncBomToFirestoreCloud() {
+      try { localStorage.setItem('cached_bom_data', JSON.stringify(AppState.bomData)); } catch (e) {}
+      updateBomBadges();
+      if (firestoreDb) {
+        try {
+          await firestoreDb.collection('cutting_workshop').doc('bom_catalog').set({
+            updatedAt: new Date().toISOString(),
+            totalCount: Object.keys(AppState.bomData).length,
+            items: AppState.bomData
+          }, { merge: true });
+          const st = document.getElementById('bomFirestoreStatus');
+          if (st) st.innerHTML = '<span class="text-emerald-600 font-bold">✓ Đã đồng bộ lên Firestore (bom_catalog)</span>';
+        } catch (err) {
+          console.error('Lỗi đồng bộ BOM lên Firestore:', err);
+          alert('Lưu localStorage thành công nhưng lỗi đẩy lên Firestore: ' + err.message);
+        }
+      }
+    }
+
+    // ==========================================
+    // BOM ENGINE 5 BƯỚC: UPLOAD -> READ -> NORMALIZE -> PREVIEW -> IMPORT TO FIREBASE
+    // ==========================================
+    let uploadedBomRawState = null;
+    let previewBomFilter = 'ALL';
+
+    function importBomExcelOrCsv(file) {
+      if (!file) return;
+      const ext = file.name.split('.').pop().toLowerCase();
+      const reader = new FileReader();
+
+      showToast(`Đang đọc file ${file.name}...`, '⏳');
+
+      reader.onload = function(evt) {
+        try {
+          let rows = [];
+          if (ext === 'csv') {
+            const text = evt.target.result;
+            const rawRows = parseCsvToRows(text);
+            if (rawRows.length < 2) { alert('File CSV rỗng hoặc không đúng định dạng!'); return; }
+            const headers = rawRows[0].map(h => h.toLowerCase().trim());
+            for (let i = 1; i < rawRows.length; i++) {
+              const r = rawRows[i];
+              const obj = {};
+              headers.forEach((h, idx) => obj[h] = r[idx]);
+              rows.push(obj);
+            }
+          } else {
+            if (typeof XLSX === 'undefined') {
+              alert('Thư viện đọc Excel SheetJS đang tải, vui lòng kiểm tra kết nối mạng hoặc lưu file sang .CSV!');
+              return;
+            }
+            const data = new Uint8Array(evt.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            
+            // Tìm sheet chứa dữ liệu BOM phù hợp nhất
+            let chosenSheet = workbook.SheetNames[0];
+            for (const sName of workbook.SheetNames) {
+              const previewJson = XLSX.utils.sheet_to_json(workbook.Sheets[sName], { header: 1, range: 0, defval: '' });
+              if (previewJson && previewJson.length > 0) {
+                const flatHeaders = (previewJson[0] || []).map(x => String(x).toLowerCase());
+                if (flatHeaders.some(h => h.includes('pn') || h.includes('part') || h.includes('item'))) {
+                  chosenSheet = sName;
+                  break;
+                }
+              }
+            }
+            rows = XLSX.utils.sheet_to_json(workbook.Sheets[chosenSheet], { defval: '' });
+          }
+
+          if (!rows || rows.length === 0) {
+            alert('Không đọc được dòng dữ liệu nào từ file!');
+            return;
+          }
+
+          // BƯỚC 3: NORMALIZE DATA (Chuẩn hóa mã hàng, chuyển FT sang M, kiểm tra trùng lặp & tính hợp lệ)
+          const seenPns = new Set();
+          const validMap = {};
+          const normalizedList = [];
+          let ftConvertedCount = 0;
+          let duplicateCount = 0;
+          let invalidCount = 0;
+
+          rows.forEach((row, idx) => {
+            const keys = Object.keys(row);
+            const getVal = (candidates) => {
+              for (const k of keys) {
+                const normK = k.trim().toLowerCase();
+                if (candidates.some(c => normK === c || normK.includes(c))) return row[k];
+              }
+              return '';
+            };
+
+            const rawPn = String(getVal(['p/n', 'pn', 'part number', 'part_number', 'mã hàng', 'thành phẩm', 'fg']) || '').trim().toUpperCase();
+            const rawComp = String(getVal(['component', 'item no', 'item_no', 'itemno', 'mã cáp', 'cable code', 'cáp thô', 'mã linh kiện']) || '').trim();
+            const rawDesc = String(getVal(['description', 'item name', 'item_name', 'tên cáp', 'tên hàng', 'desc', 'quy cách']) || '').trim();
+            const rawQtyStr = String(getVal(['quantity', 'qty', 'length', 'chiều dài', 'định mức', 'soluong', 'sl', 'độ dài']) || '0').replace(/,/g, '');
+            const rawQty = parseFloat(rawQtyStr);
+            const rawUom = String(getVal(['unit', 'uom', 'đơn vị', 'dvt', 'đvt']) || 'mt').trim().toLowerCase();
+
+            let isValid = true;
+            let errorNote = '';
+            let isDuplicate = false;
+            let isFtToM = false;
+            let standardMeters = 0;
+
+            if (!rawPn) {
+              isValid = false;
+              errorNote = 'Thiếu mã P/N';
+            } else if (!rawComp) {
+              isValid = false;
+              errorNote = 'Thiếu mã cáp (Component)';
+            } else if (isNaN(rawQty) || rawQty <= 0) {
+              isValid = false;
+              errorNote = 'Chiều dài định mức không hợp lệ (<= 0)';
+            }
+
+            if (isValid) {
+              // Chuyển FT sang M (công thức: m = ft * 0.3048)
+              if (rawUom === 'ft' || rawUom === 'feet' || rawUom === 'foot') {
+                standardMeters = Math.round(rawQty * 0.3048 * 10000) / 10000;
+                isFtToM = true;
+                ftConvertedCount++;
+              } else if (rawUom === 'mm') {
+                standardMeters = Math.round((rawQty / 1000) * 10000) / 10000;
+              } else if (rawUom === 'inch' || rawUom === 'in') {
+                standardMeters = Math.round((rawQty * 0.0254) * 10000) / 10000;
+              } else {
+                standardMeters = Math.round(rawQty * 10000) / 10000;
+              }
+
+              // Kiểm tra PN trùng lặp
+              if (seenPns.has(rawPn)) {
+                isDuplicate = true;
+                duplicateCount++;
+                if (validMap[rawPn]) {
+                  validMap[rawPn].m = Math.round((validMap[rawPn].m + standardMeters) * 10000) / 10000;
+                  validMap[rawPn].q = Math.round((validMap[rawPn].q + rawQty) * 10000) / 10000;
+                }
+              } else {
+                seenPns.add(rawPn);
+                validMap[rawPn] = {
+                  c: rawComp,
+                  n: rawDesc || ('Cáp ' + rawComp),
+                  m: standardMeters,
+                  q: Math.round(rawQty * 10000) / 10000,
+                  u: rawUom
+                };
+              }
+            } else {
+              invalidCount++;
+            }
+
+            normalizedList.push({
+              stt: idx + 1,
+              pn: rawPn || '---',
+              comp: rawComp || '---',
+              desc: rawDesc || '-',
+              qtyRaw: isNaN(rawQty) ? 0 : rawQty,
+              uomRaw: rawUom,
+              meters: standardMeters,
+              isFtToM: isFtToM,
+              isDuplicate: isDuplicate,
+              isValid: isValid,
+              errorNote: errorNote
+            });
+          });
+
+          const validPnsCount = Object.keys(validMap).length;
+          if (validPnsCount === 0) {
+            alert('Không tìm thấy dữ liệu hợp lệ trong file! Hãy đảm bảo file có các cột: PN, Component, Quantity / Length, Unit.');
+            return;
+          }
+
+          // Lưu trạng thái xem trước
+          uploadedBomRawState = {
+            fileName: file.name,
+            fileSize: (file.size / 1024).toFixed(1) + ' KB',
+            totalRows: rows.length,
+            validCount: validPnsCount,
+            ftCount: ftConvertedCount,
+            duplicateCount: duplicateCount,
+            invalidCount: invalidCount,
+            normalizedList: normalizedList,
+            validMap: validMap
+          };
+
+          // BƯỚC 4: PREVIEW (Mở Modal xem trước)
+          openBomPreviewModal();
+        } catch (err) {
+          console.error('Lỗi xử lý file BOM:', err);
+          alert('Lỗi đọc file: ' + err.message);
+        }
+      };
+
+      if (ext === 'csv') reader.readAsText(file);
+      else reader.readAsArrayBuffer(file);
+    }
+
+    function openBomPreviewModal() {
+      if (!uploadedBomRawState) return;
+      document.getElementById('bomPreviewFileBadge').textContent = `${uploadedBomRawState.fileName} (${uploadedBomRawState.fileSize})`;
+      document.getElementById('bomPreviewStatTotal').textContent = uploadedBomRawState.totalRows.toLocaleString();
+      document.getElementById('bomPreviewStatValid').textContent = uploadedBomRawState.validCount.toLocaleString();
+      document.getElementById('bomPreviewStatFt').textContent = uploadedBomRawState.ftCount.toLocaleString();
+      document.getElementById('bomPreviewStatDup').textContent = uploadedBomRawState.duplicateCount.toLocaleString();
+      document.getElementById('bomPreviewStatErr').textContent = uploadedBomRawState.invalidCount.toLocaleString();
+      
+      const searchEl = document.getElementById('inputSearchBomPreview');
+      if (searchEl) searchEl.value = '';
+      previewBomFilter = 'ALL';
+      updateBomPreviewFilterButtons();
+      renderBomPreviewTable();
+      openModal('modalBomPreview');
+    }
+
+    function setBomPreviewFilter(filter) {
+      previewBomFilter = filter;
+      updateBomPreviewFilterButtons();
+      renderBomPreviewTable();
+    }
+
+    function updateBomPreviewFilterButtons() {
+      ['ALL', 'FT', 'DUP', 'ERR'].forEach(f => {
+        const btn = document.getElementById('btnFilterBom' + f);
+        if (!btn) return;
+        if (f === previewBomFilter) {
+          btn.className = 'px-2.5 py-1 rounded-lg bg-white shadow-2xs text-blue-700 font-bold cursor-pointer';
+        } else {
+          btn.className = 'px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer';
+        }
+      });
+    }
+
+    function renderBomPreviewTable() {
+      const tbody = document.getElementById('bomPreviewTableBody');
+      if (!tbody || !uploadedBomRawState) return;
+      const search = (document.getElementById('inputSearchBomPreview')?.value || '').trim().toUpperCase();
+
+      let list = uploadedBomRawState.normalizedList.filter(item => {
+        if (previewBomFilter === 'FT' && !item.isFtToM) return false;
+        if (previewBomFilter === 'DUP' && !item.isDuplicate) return false;
+        if (previewBomFilter === 'ERR' && item.isValid) return false;
+
+        if (search) {
+          return item.pn.includes(search) || item.comp.includes(search) || item.desc.toUpperCase().includes(search);
+        }
+        return true;
+      });
+
+      const displayList = list.slice(0, 100);
+      if (displayList.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-400">Không có dòng dữ liệu nào khớp bộ lọc</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = displayList.map(item => {
+        let statusBadge = '';
+        if (!item.isValid) {
+          statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">✕ ${escapeHtml(item.errorNote)}</span>`;
+        } else if (item.isFtToM) {
+          statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">✓ Đã đổi FT &rarr; M</span>`;
+        } else if (item.isDuplicate) {
+          statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200">✓ Gộp dòng trùng</span>`;
+        } else {
+          statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">✓ Chuẩn mét (m)</span>`;
+        }
+
+        return `
+          <tr class="hover:bg-slate-50 transition-colors">
+            <td class="px-3 py-2 text-center text-slate-400 font-mono">${item.stt}</td>
+            <td class="px-3 py-2 font-mono font-bold text-slate-900">${escapeHtml(item.pn)}</td>
+            <td class="px-3 py-2 font-mono font-semibold text-blue-700"><span class="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200">${escapeHtml(item.comp)}</span></td>
+            <td class="px-3 py-2 text-slate-600 max-w-[200px] truncate" title="${escapeHtml(item.desc)}">${escapeHtml(item.desc)}</td>
+            <td class="px-3 py-2 text-right font-mono text-slate-600">${item.qtyRaw} ${escapeHtml(item.uomRaw)}</td>
+            <td class="px-3 py-2 text-right font-mono font-bold ${item.isValid ? 'text-emerald-700' : 'text-slate-300'}">${item.isValid ? Number(item.meters).toFixed(4) + ' m' : '---'}</td>
+            <td class="px-3 py-2 text-center">${statusBadge}</td>
+          </tr>
+        `;
+      }).join('') + (list.length > 100 ? `<tr><td colspan="7" class="p-2.5 text-center text-[11px] text-slate-400 bg-slate-50">Đang hiển thị 100 / ${list.length.toLocaleString()} dòng xem trước. Bấm <b>Xác Nhận Import Vào Firebase</b> bên dưới để lưu toàn bộ.</td></tr>` : '');
+    }
+
+    // BƯỚC 5: IMPORT TO FIREBASE
+    async function confirmImportBomToFirestore() {
+      if (!uploadedBomRawState || !uploadedBomRawState.validMap) return;
+      const btn = document.getElementById('btnConfirmImportBom');
+      const oldHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<span>⏳ Đang ghi dữ liệu vào Firebase...</span>`;
+      }
+
+      try {
+        if (!AppState.bomData) AppState.bomData = {};
+        const normalizedUpload = {};
+        for (const [k, v] of Object.entries(uploadedBomRawState.validMap)) {
+          const fixed = getFixedFamilyBomLength(k);
+          if (fixed && v) {
+            normalizedUpload[k] = { ...v, m: fixed.length, q: fixed.length, u: 'M' };
+          } else {
+            normalizedUpload[k] = v;
+          }
+        }
+        AppState.bomData = { ...AppState.bomData, ...normalizedUpload };
+
+        // 1. Caching Local
+        try { localStorage.setItem('cached_bom_data', JSON.stringify(AppState.bomData)); } catch (e) {}
+
+        // 2. Ghi vào Firestore: Document bom_catalog và Subcollection bom_history
+        if (firestoreDb && AppState.settings.firebaseEnabled) {
+          try {
+            await firestoreDb.collection('cutting_workshop').doc('bom_catalog').set({
+              updatedAt: new Date().toISOString(),
+              totalCount: Object.keys(AppState.bomData).length,
+              items: AppState.bomData,
+              lastImport: {
+                fileName: uploadedBomRawState.fileName,
+                fileSize: uploadedBomRawState.fileSize,
+                importedAt: new Date().toISOString(),
+                totalRows: uploadedBomRawState.totalRows,
+                validCount: uploadedBomRawState.validCount,
+                ftCount: uploadedBomRawState.ftCount,
+                duplicateCount: uploadedBomRawState.duplicateCount
+              }
+            }, { merge: true });
+
+            // Lưu lịch sử import
+            try {
+              await firestoreDb.collection('cutting_workshop').doc('bom_history').collection('imports').add({
+                fileName: uploadedBomRawState.fileName,
+                importedAt: new Date().toISOString(),
+                totalRows: uploadedBomRawState.totalRows,
+                validCount: uploadedBomRawState.validCount,
+                ftCount: uploadedBomRawState.ftCount,
+                duplicateCount: uploadedBomRawState.duplicateCount,
+                user: 'Điều Độ Phân Xưởng'
+              });
+            } catch (histErr) { console.warn('Không thể ghi bom_history log:', histErr); }
+          } catch (fbErr) {
+            console.error('Lỗi ghi Firestore bom_catalog:', fbErr);
+            alert('Lưu cục bộ thành công nhưng lỗi đẩy Firestore: ' + fbErr.message);
+          }
+        }
+
+        // 3. Tự động cập nhật mã cáp thô vào Danh Mục
+        syncBomCatalogToCables();
+
+        // 4. Tự động tính toán lại toàn bộ đơn hàng có sẵn (342+ WOs)
+        recalculateAllWOsWithBom();
+
+        // 5. Cập nhật giao diện
+        saveState();
+        renderBomTable();
+        updateBomBadges();
+        closeModal('modalBomPreview');
+
+        showToast(`🎉 Đã import thành công ${uploadedBomRawState.validCount.toLocaleString()} mã P/N vào Firebase! Toàn bộ đơn hàng đã cập nhật số mét chuẩn.`, '🚀');
+      } catch (err) {
+        console.error('Lỗi hoàn tất Import BOM:', err);
+        alert('Lỗi hoàn tất import: ' + err.message);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = oldHtml;
+        }
+      }
+    }
+
+    function syncBomCatalogToCables() {
+      const bomMap = AppState.bomData || DEFAULT_BOM_DATA || {};
+      let added = 0;
+      const existing = new Set(AppState.cableCatalog.map(c => c.code.toUpperCase()));
+      Object.values(bomMap).forEach(it => {
+        if (it.c && !existing.has(it.c.toUpperCase())) {
+          ensureCableInCatalog(it.c, it.n);
+          existing.add(it.c.toUpperCase());
+          added++;
+        }
+      });
+      saveState();
+      showToast(added > 0 ? `Đã bổ sung ${added} mã cáp thô từ BOM vào Danh Mục!` : 'Tất cả 77+ mã cáp thô từ BOM đã có mặt trong Danh Mục!', '🏷️');
+    }
+
+    function recalculateAllWOsWithBom() {
+      if (!AppState.wos || AppState.wos.length === 0) {
+        alert('Chưa có WO nào trong danh sách!');
+        return;
+      }
+      let exactCount = 0;
+      let familyCount = 0;
+      AppState.wos.forEach(wo => {
+        const info = getBomLookup(wo.pn, wo.desc);
+        ensureCableInCatalog(info.cableCode, info.cableName);
+        wo.length = info.length;
+        wo.cableCode = info.cableCode;
+        wo.totalMeters = Math.round((Number(wo.qty) || 0) * info.length * 10) / 10;
+        if (info.matched) exactCount++;
+        else familyCount++;
+      });
+      // Đồng bộ lại cả các thẻ lịch cắt đang xếp trên máy
+      if (AppState.schedule && Array.isArray(AppState.schedule)) {
+        AppState.schedule.forEach(s => {
+          const wo = AppState.wos.find(w => String(w.woNumber).trim() === String(s.woNumber).trim().replace(/-\d+$/, ''));
+          if (wo) {
+            s.cableCode = wo.cableCode;
+            s.pn = wo.pn;
+            if (s.pcs && Number(s.pcs) > 0 && wo.length > 0) {
+              s.meters = Math.round(Number(s.pcs) * Number(wo.length) * 10) / 10;
+            }
+          }
+        });
+      }
+      saveState();
+      showToast(`Đã áp chuẩn BOM cho ${AppState.wos.length} WO (${exactCount} khớp chính xác 100%, ${familyCount} nội suy theo họ cáp)!`, '⚡');
+    }
+

@@ -1,0 +1,444 @@
+    @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,600&family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+    :root {
+      --font-family-sans: 'Be Vietnam Pro', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
+    }
+    html, body {
+      max-width: 100%;
+      overflow-x: clip;
+    }
+    body, button, input, select, textarea {
+      font-family: var(--font-family-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+    }
+    button, a, label, select, summary, [role="button"] {
+      touch-action: manipulation;
+    }
+    .no-scrollbar {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    /* Chống tự động phóng to (Auto-Zoom) trên iOS Safari khi chạm ô nhập liệu trên điện thoại */
+    @media (max-width: 640px) {
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      select,
+      textarea {
+        font-size: 16px !important;
+      }
+      .mobile-safe-bottom {
+        padding-bottom: max(0.875rem, env(safe-area-inset-bottom));
+      }
+    }
+    .custom-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: #475569 rgba(15, 23, 42, 0.4);
+    }
+    .custom-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.25); border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+    :not(.dark) .custom-scroll {
+      scrollbar-color: #94a3b8 #f1f5f9;
+    }
+    :not(.dark) .custom-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
+    :not(.dark) .custom-scroll::-webkit-scrollbar-thumb { background: #94a3b8; }
+    :not(.dark) .custom-scroll::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    /* IMPECCABLE ANIMATIONS & PURPOSEFUL INTERACTION FEEDBACK */
+    @keyframes cuttingBeam {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .animate-cutting-beam {
+      background: linear-gradient(90deg, #f59e0b 0%, #fef08a 50%, #f59e0b 100%);
+      background-size: 200% 100%;
+      animation: cuttingBeam 1.8s linear infinite;
+    }
+    @keyframes dropSettle {
+      0% { transform: scale(0.96) translateY(-3px); opacity: 0.8; }
+      60% { transform: scale(1.015) translateY(1px); }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .card-settle {
+      animation: dropSettle 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes shakeWarn {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-3px); }
+      40%, 80% { transform: translateX(3px); }
+    }
+    .shake-warning {
+      animation: shakeWarn 0.45s ease-in-out;
+    }
+    @keyframes badgePop {
+      0% { transform: scale(0.75); opacity: 0; }
+      75% { transform: scale(1.12); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .badge-pop {
+      animation: badgePop 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    /* ==========================================================================
+       SHARED-ELEMENT TAB NAVIGATION MOTION (120FPS GPU TRANSFORM)
+       ========================================================================== */
+    #tabButtonGroup {
+      scrollbar-width: none;
+    }
+    #tabButtonGroup::-webkit-scrollbar {
+      display: none;
+    }
+    .tab-btn {
+      position: relative;
+      z-index: 1;
+      outline: none !important;
+      border-bottom-color: transparent !important;
+      transition: color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .tab-btn:active {
+      transform: scale(0.975);
+    }
+    .tab-btn svg {
+      transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms ease;
+    }
+    .tab-btn.is-active svg {
+      transform: translateY(-0.5px) scale(1.06);
+    }
+    .nav-tab-pill {
+      position: absolute;
+      top: 6px;
+      bottom: 6px;
+      left: 0;
+      width: 1px;
+      border-radius: 0.75rem;
+      background: rgba(239, 246, 255, 0.92);
+      border: 1px solid rgba(191, 219, 254, 0.75);
+      box-shadow: 0 1px 2px rgba(37, 99, 235, 0.06);
+      transform-origin: left center;
+      opacity: 0;
+      z-index: 0;
+      will-change: transform, width, opacity;
+      transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+                  width 240ms cubic-bezier(0.16, 1, 0.3, 1),
+                  opacity 150ms ease;
+    }
+    html.dark .nav-tab-pill {
+      background: rgba(30, 58, 138, 0.32);
+      border-color: rgba(56, 189, 248, 0.25);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+    .nav-tab-ink {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 1px;
+      height: 2.5px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #2563eb, #0ea5e9);
+      transform-origin: left center;
+      opacity: 0;
+      z-index: 2;
+      will-change: transform, width, opacity;
+      transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+                  width 240ms cubic-bezier(0.16, 1, 0.3, 1),
+                  opacity 150ms ease;
+    }
+    html.dark .nav-tab-ink {
+      background: linear-gradient(90deg, #38bdf8, #60a5fa);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+    }
+    .nav-tab-pill.no-anim,
+    .nav-tab-ink.no-anim {
+      transition: none !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .nav-tab-pill,
+      .nav-tab-ink,
+      .tab-btn,
+      .tab-btn svg {
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* SORTABLEJS 60FPS BUTTERY SMOOTH STYLES */
+    .sortable-ghost {
+      opacity: 0.35 !important;
+      background: #eff6ff !important;
+      border: 2px dashed #3b82f6 !important;
+      border-radius: 0.75rem !important;
+      transform: scale(0.98);
+    }
+    .sortable-chosen {
+      cursor: grabbing !important;
+      box-shadow: 0 16px 32px -4px rgba(0, 0, 0, 0.18) !important;
+    }
+    .sortable-drag {
+      opacity: 1 !important;
+      transform: rotate(1.2deg) scale(1.02) !important;
+      box-shadow: 0 20px 35px -5px rgba(0, 0, 0, 0.22) !important;
+      z-index: 9999 !important;
+    }
+    .sortable-shift-list {
+      min-height: 42px;
+    }
+    .sortable-shift-list:empty::before {
+      content: 'Kéo WO vào đây';
+      display: block;
+      padding: 6px 4px;
+      text-align: center;
+      font-size: 10px;
+      color: #94a3b8;
+      font-style: italic;
+      border: 1px dashed #e2e8f0;
+      border-radius: 8px;
+      background: rgba(248, 250, 252, 0.6);
+    }
+    .is-sorting-schedule .drop-zone {
+      border: 2px dashed rgba(148, 163, 184, 0.45) !important;
+      padding: 6px;
+    }
+    .is-sorting-schedule .sortable-shift-list.is-drag-over {
+      border: 2px dashed #3b82f6 !important;
+      background: rgba(59, 130, 246, 0.08) !important;
+      box-shadow: inset 0 0 0 2px rgba(59, 130, 246, 0.18);
+    }
+    .is-sorting-schedule .zone-shift1.is-drag-over {
+      border-color: #f59e0b !important;
+      background: rgba(245, 158, 11, 0.12) !important;
+      box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.22);
+    }
+    .is-sorting-schedule .zone-shift2.is-drag-over {
+      border-color: #3b82f6 !important;
+      background: rgba(59, 130, 246, 0.12) !important;
+      box-shadow: inset 0 0 0 2px rgba(59, 130, 246, 0.22);
+    }
+    .is-sorting-schedule .zone-shift3.is-drag-over {
+      border-color: #a855f7 !important;
+      background: rgba(168, 85, 247, 0.14) !important;
+      box-shadow: inset 0 0 0 2px rgba(168, 85, 247, 0.25);
+    }
+    /* Tự ẩn khung "Chưa có lệnh cắt" ngay khi có thẻ đang kéo vào vùng thả để không bị nhảy layout */
+    .sortable-shift-list:has(.sortable-ghost) .empty-shift-placeholder,
+    .sortable-shift-list:has(.schedule-wo-card) .empty-shift-placeholder {
+      display: none !important;
+    }
+
+    /* ==========================================================================
+       SMOOTH THEME MORPHING (Ca Ngày <-> Ca Đêm) - 60FPS HARDWARE ACCELERATED
+       ========================================================================== */
+
+    /* 1. View Transitions API: Clean Hardware-Accelerated Ripple & Dissolve */
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+      animation-duration: 320ms;
+      animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+      mix-blend-mode: normal;
+    }
+    ::view-transition-old(root) {
+      animation-name: vt-fade-out;
+      z-index: 1;
+    }
+    ::view-transition-new(root) {
+      animation-name: vt-fade-in;
+      z-index: 9999;
+    }
+    @keyframes vt-fade-out {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+    @keyframes vt-fade-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    /* 2. Container-level smooth fallback (Only active when class theme-transitioning is present)
+          Targeting specific structural containers instead of universal * to prevent layout thrashing */
+    html.theme-transitioning,
+    html.theme-transitioning body,
+    html.theme-transitioning header,
+    html.theme-transitioning nav,
+    html.theme-transitioning main,
+    html.theme-transitioning .bg-white,
+    html.theme-transitioning [class*="bg-slate-"],
+    html.theme-transitioning .schedule-wo-card,
+    html.theme-transitioning .sortable-shift-list,
+    html.theme-transitioning .machine-card,
+    html.theme-transitioning button,
+    html.theme-transitioning input,
+    html.theme-transitioning select {
+      transition: background-color 300ms cubic-bezier(0.16, 1, 0.3, 1),
+                  border-color 300ms cubic-bezier(0.16, 1, 0.3, 1),
+                  color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+                  box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+
+    /* 3. Button Micro-interaction */
+    .theme-icon-spin {
+      display: inline-block;
+      animation: theme-spin 350ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes theme-spin {
+      0% { transform: scale(1) rotate(0deg); }
+      50% { transform: scale(0.65) rotate(180deg); opacity: 0.6; }
+      100% { transform: scale(1) rotate(360deg); opacity: 1; }
+    }
+
+    /* CYBER SCADA DARK COCKPIT STYLES (v5.0 Impeccable Smooth) */
+    html.dark {
+      color-scheme: dark;
+    }
+    html.dark body {
+      background-color: #0b0f19 !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark header, 
+    html.dark nav {
+      background-color: rgba(15, 23, 42, 0.98) !important;
+      border-color: #1e293b !important;
+    }
+    html.dark .bg-white {
+      background-color: #0f172a !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark [class*="bg-slate-50"] {
+      background-color: #0f172a !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark [class*="bg-slate-100"] {
+      background-color: #1e293b !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark [class*="border-slate-100"],
+    html.dark [class*="border-slate-200"] {
+      border-color: #1e293b !important;
+    }
+    html.dark .text-slate-900,
+    html.dark .text-slate-800 {
+      color: #f8fafc !important;
+    }
+    html.dark .text-slate-700,
+    html.dark .text-slate-600 {
+      color: #cbd5e1 !important;
+    }
+    html.dark .text-slate-500,
+    html.dark .text-slate-400 {
+      color: #94a3b8 !important;
+    }
+    html.dark input, 
+    html.dark select, 
+    html.dark textarea {
+      background-color: #0b0f19 !important;
+      border-color: #334155 !important;
+      color: #f8fafc !important;
+    }
+    html.dark .hover\:bg-slate-50:hover {
+      background-color: #1e293b !important;
+    }
+    html.dark .hover\:bg-slate-100:hover {
+      background-color: #334155 !important;
+    }
+    html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+      border-color: #1e293b !important;
+    }
+    /* Dark Drop Zones & Shifts (Highlight cleanly only during Drag) */
+    html.dark .drop-zone {
+      background-color: transparent !important;
+    }
+    html.dark .is-sorting-schedule .drop-zone {
+      border: 2px dashed #334155 !important;
+      border-radius: 1rem;
+      background: rgba(15, 23, 42, 0.5) !important;
+    }
+    html.dark .is-sorting-schedule .zone-shift1 {
+      border-color: rgba(245, 158, 11, 0.6) !important;
+      background: rgba(245, 158, 11, 0.06) !important;
+    }
+    html.dark .is-sorting-schedule .zone-shift2 {
+      border-color: rgba(59, 130, 246, 0.6) !important;
+      background: rgba(59, 130, 246, 0.06) !important;
+    }
+    html.dark .is-sorting-schedule .zone-shift3 {
+      border-color: rgba(168, 85, 247, 0.6) !important;
+      background: rgba(168, 85, 247, 0.06) !important;
+    }
+
+    /* 60FPS HARDWARE-ACCELERATED SORTABLE DRAG STYLES */
+    .schedule-wo-card {
+      user-select: none;
+      -webkit-user-select: none;
+      will-change: transform;
+      contain: layout style;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+    .sortable-drag {
+      opacity: 0.98 !important;
+      transform: scale(1.025) rotate(0.8deg) !important;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4) !important;
+      z-index: 99999 !important;
+      cursor: grabbing !important;
+      will-change: transform;
+      transition: none !important;
+    }
+    .sortable-ghost {
+      opacity: 0.25 !important;
+      background: #1e293b !important;
+      border: 2px dashed #38bdf8 !important;
+      border-radius: 1rem !important;
+      transform: scale(0.98);
+    }
+    .sortable-chosen {
+      cursor: grabbing !important;
+    }
+    html.dark .sortable-ghost {
+      background: #1e293b !important;
+      border-color: #38bdf8 !important;
+    }
+    html.dark .sortable-shift-list:empty::before {
+      background: rgba(15, 23, 42, 0.9) !important;
+      border-color: #1e293b !important;
+      color: #64748b !important;
+    }
+
+    /* ROLE-BASED ACCESS CONTROL (RBAC) STYLES */
+    body.role-worker .admin-only {
+      display: none !important;
+    }
+    body.role-admin .worker-only {
+      display: none !important;
+    }
+    body.role-worker .sortable-shift-list {
+      cursor: default !important;
+    }
+    body.role-worker .schedule-wo-card {
+      cursor: default !important;
+    }
+    body.role-worker .btn-del-scheduled-wo,
+    body.role-worker .btn-shift-move-next,
+    body.role-worker .btn-machine-action,
+    body.role-worker .btn-spillover-shift,
+    body.role-worker .btn-edit-schedule-item,
+    body.role-worker .btn-add-schedule {
+      display: none !important;
+    }
+
+    /* AUTH GATE: BẮT BUỘC ĐĂNG NHẬP TRƯỚC KHI XEM KẾ HOẠCH */
+    body.auth-locked {
+      overflow: hidden;
+    }
+    body.auth-locked > header,
+    body.auth-locked > nav,
+    body.auth-locked > main {
+      display: none !important;
+    }
+    body.auth-locked .auth-modal-close {
+      display: none !important;
+    }
+    body.auth-locked #modalLogin {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+    }
+

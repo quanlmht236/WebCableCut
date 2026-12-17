@@ -1,0 +1,2385 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <title>Kế Hoạch Cắt Cáp & Quản Lý Kho Đệm | Cable Cutting & Inventory</title>
+
+  <!-- Google Fonts: Be Vietnam Pro (Chuẩn tiếng Việt sắc nét không lỗi font) & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,600&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Firebase SDK (Realtime Firestore) -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <!-- SheetJS (XLSX) CDN for BOM Excel Import -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- SortableJS for 60fps Buttery-Smooth Drag & Drop -->
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Application Config & Constants -->
+  <script src="js/config.js?v=20261121_18"></script>
+  <!-- Custom Stylesheet -->
+  <link rel="stylesheet" href="css/custom.css?v=20261217_1" />
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-[#0b0f19] dark:text-slate-100 min-h-screen flex flex-col role-worker auth-locked">
+  <!-- MÀN HÌNH KHÓA PIN -->
+  <div id="pinLockScreen" class="hidden fixed inset-0 z-[95] bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 text-center space-y-4">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-2xl shadow-inner font-bold">🔒</div>
+      <div>
+        <h3 class="text-base font-bold text-slate-900">Bảo Mật Nội Bộ Xưởng Cắt</h3>
+        <p class="text-xs text-slate-500 mt-1">Vui lòng nhập mã PIN để truy cập hệ thống.</p>
+      </div>
+      <input type="password" id="inputPinCode" placeholder="Nhập mã PIN..." maxlength="8" class="w-full text-center tracking-widest text-lg font-bold py-2.5 border-2 border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none" />
+      <button onclick="verifyPinCode()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-md transition-all cursor-pointer">Mở Khóa Hệ Thống</button>
+      <p id="pinErrorMsg" class="text-xs text-rose-600 font-medium hidden">Mã PIN không đúng, vui lòng thử lại!</p>
+    </div>
+  </div>
+  <!-- HEADER -->
+  <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 shadow-xs transition-colors">
+    <div class="max-w-[1480px] mx-auto px-2.5 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+      <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+        <div class="w-8 h-8 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold text-lg shadow-md shadow-blue-100 dark:shadow-none">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243zm0-5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z"/></svg>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 min-w-0">
+            <h1 class="text-xs sm:text-base lg:text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">
+              <span class="sm:hidden">KẾ HOẠCH CẮT CÁP</span>
+              <span class="hidden sm:inline">HỆ THỐNG KẾ HOẠCH CẮT CÁP &amp; KHO ĐỆM</span>
+            </h1>
+            <span class="hidden lg:inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap shrink-0">Đa Mã Cáp</span>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 min-w-0 truncate">
+            <span id="dbSyncStatusDot" class="inline-block w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+            <span id="dbSyncStatusText" class="font-medium truncate">Offline LocalStorage</span>
+            <span class="hidden md:inline text-slate-300 dark:text-slate-600 shrink-0">•</span>
+            <span id="syncStatusText" role="status" class="hidden md:inline text-slate-500 dark:text-slate-400 truncate">Google Sheets · Sẵn sàng</span>
+          </p>
+        </div>
+      </div>
+      <!-- Header actions -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- NÚT HOÀN TÁC (CTRL + Z) -->
+        <button type="button" id="btnUndoAction" onclick="undoLastAction()" disabled class="admin-only inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 min-h-[36px] bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer opacity-40 cursor-not-allowed shadow-xs border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0" title="Hoàn tác thao tác gần nhất (Ctrl + Z)">
+          <span>↩️</span>
+          <span class="hidden lg:inline">Hoàn Tác</span>
+          <span id="badgeUndoCount" class="hidden px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200">0</span>
+        </button>
+
+        <!-- NÚT CÔNG TẮC CA ĐÊM (DARK MODE) -->
+        <button type="button" id="btnToggleTheme" onclick="toggleDarkMode(event)" class="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 min-h-[36px] bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all active:scale-95 cursor-pointer shadow-xs border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700/80 whitespace-nowrap shrink-0" title="Chuyển đổi giao diện Ca Ngày / Ca Đêm">
+          <span id="iconTheme">🌙</span>
+          <span id="labelTheme" class="hidden lg:inline">Ca Đêm</span>
+        </button>
+
+        <!-- NÚT ĐỒNG BỘ PLAN CABLE SHEET -->
+        <button onclick="syncGoogleSheet()" id="btnSyncSheet" class="inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 min-h-[36px] bg-blue-50 hover:bg-blue-100 active:scale-95 text-blue-700 text-xs font-bold rounded-xl border border-blue-200 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300 transition-all shadow-xs cursor-pointer whitespace-nowrap shrink-0" title="Đồng bộ toàn bộ WO từ Plan Cable Cutting & tiến độ cắt từ Google Sheet (giữ nguyên lịch cắt)">
+          <svg class="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span class="hidden sm:inline">Đồng Bộ Sheet (WO + Tiến Độ)</span>
+        </button>
+
+        <div class="h-5 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block"></div>
+
+        <!-- USER AUTH / PROFILE CONTAINER (DROPDOWN) -->
+        <div id="userAuthContainer" class="relative inline-block text-left shrink-0">
+          <!-- Rendered dynamically by updateUserAuthUI() -->
+        </div>
+      </div>
+    </div>
+  </header>
+  <!-- NAVIGATION & VIEW MODE -->
+  <nav class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-14 sm:top-16 z-30 shadow-xs transition-colors">
+    <div class="max-w-[1480px] mx-auto px-2.5 sm:px-6 lg:px-8 flex flex-nowrap md:flex-wrap items-center justify-between gap-2">
+      <!-- TAB BUTTONS (WITH SHARED SLIDING PILL & INK BAR) -->
+      <div id="tabButtonGroup" class="relative flex items-center space-x-1 sm:space-x-1.5 overflow-x-auto flex-nowrap w-full md:w-auto py-1.5">
+        <div id="navTabPill" aria-hidden="true" class="nav-tab-pill pointer-events-none"></div>
+        <div id="navTabInk" aria-hidden="true" class="nav-tab-ink pointer-events-none"></div>
+        <button type="button" onclick="switchTab('stock')" id="tab-stock" class="admin-only tab-btn relative z-10 py-2.5 px-3.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-2 cursor-pointer rounded-xl whitespace-nowrap hover:bg-slate-100/60 dark:hover:bg-slate-800/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50">
+          <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+          <span>Kho Cáp Xưởng</span>
+          <span id="badgeStockCount" class="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded-full font-bold">0</span>
+        </button>
+        <button type="button" onclick="switchTab('catalog')" id="tab-catalog" class="admin-only tab-btn relative z-10 py-2.5 px-3.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-2 cursor-pointer rounded-xl whitespace-nowrap hover:bg-slate-100/60 dark:hover:bg-slate-800/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50">
+          <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
+          <span>Danh Mục Mã Cáp</span>
+          <span id="badgeCatalogCount" class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-full font-bold">4</span>
+        </button>
+        <button type="button" onclick="switchTab('schedule')" id="tab-schedule" class="tab-btn is-active relative z-10 py-2.5 px-3.5 text-xs sm:text-sm font-bold text-blue-700 dark:text-sky-300 flex items-center gap-2 cursor-pointer rounded-xl whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50">
+          <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+          <span>Kế Hoạch Cắt</span>
+          <span id="badgeScheduleCount" class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-full font-bold">0 WO</span>
+        </button>
+        <button type="button" onclick="switchTab('wos')" id="tab-wos" class="admin-only tab-btn relative z-10 py-2.5 px-3.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-2 cursor-pointer rounded-xl whitespace-nowrap hover:bg-slate-100/60 dark:hover:bg-slate-800/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50" title="Danh Sách Cần Cắt (Plan Cable Cutting)">
+          <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
+          <span>Cần Cắt (Plan Sheet)</span>
+          <span id="badgeWoCount" class="bg-emerald-100 text-emerald-800 text-xs px-2 py-0.5 rounded-full font-bold">0</span>
+        </button>
+        <button type="button" onclick="switchTab('agent')" id="tab-agent" class="admin-only tab-btn relative z-10 py-2.5 px-3.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-2 cursor-pointer rounded-xl whitespace-nowrap hover:bg-slate-100/60 dark:hover:bg-slate-800/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50">
+          <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+          <span>Trợ Lý Sự Cố AI</span>
+          <span class="inline-block w-2 h-2 rounded-full bg-indigo-500 animate-ping"></span>
+        </button>
+      </div>
+      <!-- CHẾ ĐỘ XEM -->
+      <div class="admin-only hidden md:flex items-center gap-2 py-2 shrink-0">
+        <span class="text-xs font-semibold text-slate-500 hidden lg:inline">Chế độ xem:</span>
+        <div class="bg-slate-100 dark:bg-slate-800 p-1 rounded-xl flex items-center border border-slate-200 dark:border-slate-700">
+          <button type="button" id="btnViewTabs" onclick="setViewMode('tabs')" class="px-3 py-1 text-xs font-bold rounded-lg transition-all bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs cursor-pointer whitespace-nowrap">📑 Từng Tab</button>
+          <button type="button" id="btnViewAll" onclick="setViewMode('all')" class="px-3 py-1 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-all cursor-pointer whitespace-nowrap">📜 Xem Toàn Bộ 1 Trang</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-[1480px] mx-auto px-2.5 sm:px-6 lg:px-8 py-3.5 sm:py-5 flex-1 space-y-4 sm:space-y-6 w-full min-w-0">
+    <!-- SECTION 1: KHO CÁP XƯỞNG -->
+    <section id="content-stock" class="space-y-6">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-200">
+        <div class="flex items-center gap-2">
+          <span class="text-base font-extrabold text-slate-900">📦 KHO CÁP XƯỞNG (FLOOR STOCK)</span>
+          <span class="text-xs text-slate-500 font-medium hidden sm:inline">| Tiếp nhận &amp; quản lý cuộn cáp thô</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="openAddStockModal()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition-all cursor-pointer flex items-center gap-1.5">
+            <span>+ Nhập Cuộn / Lô Cáp Mới</span>
+          </button>
+        </div>
+      </div>
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <label class="text-xs font-bold text-slate-700">Xem theo loại cáp:</label>
+          <select id="filterStockCableType" onchange="renderAll()" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500">
+            <option value="ALL">-- Tất Cả Các Loại Cáp --</option>
+          </select>
+        </div>
+        <button type="button" onclick="autoAllocateCapacity()" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm transition-all cursor-pointer flex items-center gap-1.5">
+          <span>⚡ Phân Bổ Cuốn Chiếu Theo Capacity</span>
+        </button>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Tổng nhận từ kho</p>
+          <p id="kpiTotalReceived" class="text-2xl font-extrabold text-slate-900 mt-1">0 <span class="text-sm font-normal text-slate-500">m</span></p>
+          <div class="mt-2 text-[11px] text-emerald-600 font-medium">✓ Đã ghi nhận vào kho đệm</div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Đã phân bổ cắt (WO)</p>
+          <p id="kpiAllocated" class="text-2xl font-extrabold text-blue-600 mt-1">0 <span class="text-sm font-normal text-slate-500">m</span></p>
+          <div class="mt-2 text-[11px] text-blue-600 font-medium">Đang gán cho các WO</div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Tồn khả dụng (Chưa gán)</p>
+          <p id="kpiAvailable" class="text-2xl font-extrabold text-emerald-600 mt-1">0 <span class="text-sm font-normal text-slate-500">m</span></p>
+          <div class="mt-2 text-[11px] text-slate-500">Sẵn sàng gán cho WO tiếp theo</div>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Đã cắt xong thực tế</p>
+          <p id="kpiCompletedCut" class="text-2xl font-extrabold text-purple-600 mt-1">0 <span class="text-sm font-normal text-slate-500">m</span></p>
+          <div class="mt-2 text-[11px] text-purple-600 font-medium">Đã giao chuyền Fanout/Main</div>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="font-bold text-sm text-slate-800">Danh Sách Lô Cáp Thô Nhập Về Xưởng (CRUD)</h3>
+          <span class="text-xs text-slate-400">Có thể thêm, sửa mét, xóa từng lô cáp</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3">Mã Cuộn / Lô</th>
+                <th class="px-4 py-3">Mã Cáp</th>
+                <th class="px-4 py-3">Tên Cáp &amp; Quy Cách</th>
+                <th class="px-4 py-3">Tổng Nhập (m)</th>
+                <th class="px-4 py-3">Đã Phân Bổ (m)</th>
+                <th class="px-4 py-3">Khả Dụng (m)</th>
+                <th class="px-4 py-3">Trạng Thái Kho</th>
+                <th class="px-4 py-3">Ngày Nhập</th>
+                <th class="px-4 py-3 text-right">Thao Tác</th>
+              </tr>
+            </thead>
+            <tbody id="stockTableBody" class="divide-y divide-slate-100">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <!-- SECTION 2: DANH MỤC MÃ CÁP -->
+    <section id="content-catalog" class="hidden space-y-6">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-200">
+        <div class="flex items-center gap-2">
+          <span class="text-base font-extrabold text-slate-900">🏷️ DANH MỤC MÃ CÁP THÔ (CABLE CATALOG)</span>
+          <span class="text-xs text-slate-500 font-medium hidden sm:inline">| Khai báo quy cách cáp thô</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="openBomManagerModal()" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-sm transition-all cursor-pointer flex items-center gap-1.5">
+            <span>📐 Quản Lý &amp; Nạp BOM (<span id="badgeBomCount">1114</span> P/N)</span>
+          </button>
+          <button type="button" onclick="syncBomCatalogToCables()" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-lg transition-all cursor-pointer">
+            <span>🔄 Đồng Bộ 77 Mã Cáp Từ BOM</span>
+          </button>
+          <button type="button" onclick="openAddCableTypeModal()" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm transition-all cursor-pointer flex items-center gap-1.5">
+            <span>+ Thêm Mã Cáp Mới</span>
+          </button>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3">Mã Cáp (P/N Cáp)</th>
+                <th class="px-4 py-3">Tên / Mô Tả Cáp</th>
+                <th class="px-4 py-3 text-center">Số Sợi (Fibers)</th>
+                <th class="px-4 py-3">Tiêu Chuẩn Sợi</th>
+                <th class="px-4 py-3">Loại Vỏ (Jacket)</th>
+                <th class="px-4 py-3 text-right">Tổng Nhận Kho</th>
+                <th class="px-4 py-3 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="cableCatalogBody" class="divide-y divide-slate-100">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <!-- SECTION 3: ĐIỀU ĐỘ CAPACITY (KÉO THẢ WO & THÊM/XÓA LỊCH) -->
+    <section id="content-schedule" class="hidden space-y-3.5 sm:space-y-6 min-w-0 max-w-full">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div class="min-w-0 space-y-2">
+          <div class="admin-only flex items-center gap-1.5 sm:gap-2 overflow-x-auto flex-nowrap sm:flex-wrap no-scrollbar pb-0.5 -mx-0.5 px-0.5">
+            <button type="button" onclick="openAddMachineModal()" class="px-3 py-1.5 min-h-[34px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0">
+              <span>+ Thêm Máy Cắt</span>
+            </button>
+            <button type="button" onclick="openCableRatesModal()" class="px-3 py-1.5 min-h-[34px] bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0">
+              <span>⚙️ Định Mức Cáp</span>
+            </button>
+            <button type="button" onclick="clearEntireSchedule()" class="px-3 py-1.5 min-h-[34px] bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0">
+              <span>🗑️ Xóa Lịch</span>
+            </button>
+            <button type="button" onclick="autoAllocateCapacity()" class="px-3.5 py-1.5 min-h-[34px] bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Tự động phân bổ công suất bắt đầu từ Hôm Nay">
+              <span>⚡ Tự Động Phân Bổ</span>
+            </button>
+            <button type="button" onclick="shiftScheduleToToday()" class="px-3 py-1.5 min-h-[34px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-lg shadow-xs cursor-pointer flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0" title="Dời toàn bộ lịch cắt của các ngày đã qua sang Hôm Nay">
+              <span id="btnShiftScheduleText">⏩ Dời Lịch Sang Hôm Nay</span>
+            </button>
+            <button type="button" onclick="autoSpilloverAllShifts()" class="admin-only btn-spillover-shift px-3.5 py-1.5 min-h-[34px] bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Tự động kiểm tra và tràn các ca bị vượt quá 8h xuống ca kế tiếp">
+              <span>↪ San Tải Tràn Ca (3 Ca)</span>
+            </button>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="currentDateBadgeText">Thứ 3, ngày 03/11/2026</span>
+            </span>
+            <span class="hidden sm:inline text-xs text-slate-500">Lịch sản xuất bám sát thời gian thực. Kéo thả thẻ WO hoặc bấm <b>⚡ Tràn ca</b> để điều độ.</span>
+          </div>
+        </div>
+
+        <!-- BỘ CHUYỂN TUẦN LỊCH SẢN XUẤT -->
+        <div class="flex items-center justify-between sm:justify-start gap-1.5 bg-slate-50 dark:bg-slate-900/90 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs w-full sm:w-auto shrink-0">
+          <button type="button" onclick="changeScheduleWeek(-1)" class="w-9 h-9 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 flex items-center justify-center bg-white dark:bg-slate-800 hover:bg-slate-100 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-lg cursor-pointer transition-all shadow-2xs shrink-0" title="Xem tuần trước">◀</button>
+          <div class="text-center px-1.5 sm:px-2 flex-1 sm:flex-none sm:min-w-[170px] min-w-0">
+            <div id="scheduleWeekLabel" class="text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-100 font-mono truncate">Tuần: 02/11 - 07/11/2026</div>
+            <div id="scheduleWeekSubtitle" class="text-[10px] text-emerald-700 font-semibold flex items-center justify-center gap-1 truncate">
+              <span>🟢 Đang xem: Tuần Hiện Tại</span>
+            </div>
+          </div>
+          <button type="button" onclick="changeScheduleWeek(1)" class="w-9 h-9 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 flex items-center justify-center bg-white dark:bg-slate-800 hover:bg-slate-100 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-lg cursor-pointer transition-all shadow-2xs shrink-0" title="Xem tuần sau">▶</button>
+          <button type="button" onclick="resetScheduleToToday()" class="px-2.5 h-9 sm:h-auto sm:py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/70 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-sky-300 text-xs font-bold rounded-lg cursor-pointer transition-all shrink-0 whitespace-nowrap" title="Về tuần hiện tại"><span class="sm:hidden">Hôm nay</span><span class="hidden sm:inline">Về Hôm Nay</span></button>
+        </div>
+      </div>
+      <!-- THANH CHỌN CHẾ ĐỘ HIỂN THỊ & NGÀY ĐIỀU ĐỘ (CÁCH 1: 3 CA DÀN NGANG) -->
+      <div class="bg-white dark:bg-slate-900 p-3 sm:p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col gap-2.5">
+        <!-- HÀNG 1: CHẾ ĐỘ XEM (TRÁI) + ĐANG THỰC THI & CẬP NHẬT (PHẢI) -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 flex-wrap">
+          <!-- BỘ CHỌN CHẾ ĐỘ: CÁCH 1 (HÔM NAY 3 CA) vs CẢ TUẦN -->
+          <div class="flex items-center gap-2 w-full sm:w-auto shrink-0">
+            <span class="hidden sm:inline text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider shrink-0 whitespace-nowrap">Chế độ xem:</span>
+            <div class="grid grid-cols-2 sm:inline-flex w-full sm:w-auto p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 gap-1 sm:gap-0 shrink-0">
+              <button type="button" id="btnViewModeTodayShifts" onclick="setScheduleViewMode('today_3shifts')" class="px-2.5 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs flex items-center justify-center gap-1.5 whitespace-nowrap">
+                <span>🎯</span><span>3 Ca Dàn Ngang</span>
+              </button>
+              <button type="button" id="btnViewModeWeekGrid" onclick="setScheduleViewMode('week_grid')" class="px-2.5 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
+                <span>🗓️</span><span>Cả Tuần (6 Ngày)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- NÚT LỆNH ĐANG THỰC THI / TỒN CŨ & ĐỒNG BỘ GOOGLE SHEET -->
+          <div class="flex items-center gap-2 w-full sm:w-auto sm:ml-auto shrink-0">
+            <button type="button" id="btnOpenActiveBacklog" onclick="openActiveBacklogModal()" class="flex-1 sm:flex-none justify-center px-3 py-2 sm:py-1.5 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 rounded-xl border border-amber-300 dark:border-amber-700/80 text-xs font-bold cursor-pointer transition-all flex items-center gap-1.5 shadow-2xs whitespace-nowrap" title="Tìm nhanh các lệnh đang thực thi hoặc tồn từ ngày trước chưa hoàn thành">
+              <span>⏳</span><span>Đang thực thi / Tồn cũ</span>
+              <span id="badgeActiveBacklogCount" class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white leading-none">0</span>
+            </button>
+            <button type="button" onclick="syncCutProgressSheet(true)" class="px-3 py-2 sm:py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold cursor-pointer transition-all flex items-center gap-1.5 shadow-2xs shrink-0 whitespace-nowrap" title="Bấm để đồng bộ ngay từ Google Sheet">
+              <span>🔄</span><span>Cập nhật</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- HÀNG 2: BỘ CHỌN NGÀY THỨ 2 -> THỨ 7 (1 DẢI NGANG ĐẦY ĐỦ TRÊN PC, LƯỚI 3x2 TRÊN ĐIỆN THOẠI) -->
+        <div id="scheduleDaySelectorContainer" class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 w-full">
+          <span class="hidden sm:inline text-xs font-bold text-slate-400 dark:text-slate-500 shrink-0 whitespace-nowrap">Xem ngày:</span>
+          <div id="scheduleDayPills" class="grid grid-cols-3 sm:flex items-center gap-1.5 sm:flex-wrap w-full sm:w-auto">
+            <!-- Render động 6 ngày: Thứ 2, Thứ 3 (Hôm Nay), Thứ 4, Thứ 5, Thứ 6, Thứ 7 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- CÁCH 1: 3 CA DÀN NGANG (RỘNG RÃI ~400PX/CA) -->
+      <div id="scheduleTodayView" class="space-y-6">
+        <!-- Render động cho từng máy cắt -->
+      </div>
+
+      <!-- CHẾ ĐỘ LƯỚI CẢ TUẦN (GRID 6 NGÀY) -->
+      <div id="scheduleWeekView" class="hidden space-y-4">
+        <!-- THANH ĐIỀU HƯỚNG MÁY CẮT & THU NHỎ / MỞ RỘNG (CẢ TUẦN) -->
+        <div id="scheduleWeekToolbar"></div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div class="overflow-x-auto custom-scroll">
+            <table class="w-full text-left text-xs border-collapse min-w-[960px]">
+              <thead class="bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800">
+                <tr id="scheduleGridHeadRow">
+                  <th class="sticky left-0 z-20 p-2 sm:p-3 min-w-[124px] max-w-[138px] sm:min-w-[180px] sm:max-w-[210px] border-r-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900">Máy &amp; Công Suất</th>
+                  <!-- Các cột ngày sẽ được render động theo lịch thực tế -->
+                </tr>
+              </thead>
+              <tbody id="scheduleGridBody" class="divide-y divide-slate-200 dark:divide-slate-800">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- SECTION 4: DANH SÁCH CẦN CẮT -->
+    <section id="content-wos" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+        <div class="flex items-center gap-2">
+          <span class="text-base font-extrabold text-slate-900">📋 DANH SÁCH LỆNH CẦN CẮT (WORK ORDERS)</span>
+          <span class="text-xs text-slate-500 font-medium hidden sm:inline">| Đã link tới Plan Cable Cutting (gid 748285831)</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 admin-only">
+          <label class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer" title="Nạp file BOM (.xlsx / .csv) từ máy tính và xem trước">
+            <span>📂 Nạp File BOM</span>
+            <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importBomExcelOrCsv(this.files[0]); this.value='';" />
+          </label>
+          <button type="button" onclick="openBomManagerModal()" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer" title="Quản lý định mức mét BOM trên Firestore">
+            <span>📐 Bảng BOM (<span id="badgeBomCountWo">1114</span> mã)</span>
+          </button>
+          <button type="button" onclick="recalculateAllWOsWithBom()" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-lg shadow-xs flex items-center gap-1 cursor-pointer" title="Cập nhật lại số mét và mã cáp cho tất cả WO theo BOM">
+            <span>⚡ Áp BOM Cho Toàn Bộ WO</span>
+          </button>
+          <button type="button" onclick="openModalImportF1()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm flex items-center gap-1.5 cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            <span>📥 Chọn WO từ Plan Cable Cutting</span>
+          </button>
+          <button type="button" onclick="openAddWOModal()" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer">
+            + Thêm WO Mới
+          </button>
+          <button type="button" onclick="deleteCompletedWOs()" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-bold rounded-lg shadow-xs flex items-center gap-1 cursor-pointer" title="Xóa một chạm toàn bộ các đơn hàng đã cắt đủ 100%">
+            <span>🗑️ Xóa Tất Cả Đã Cắt Đủ</span>
+          </button>
+          <button type="button" onclick="clearAllWOs()" class="px-3 py-1.5 bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-300 hover:border-rose-300 text-xs font-semibold rounded-lg shadow-xs flex items-center gap-1 cursor-pointer" title="Xóa trắng toàn bộ danh sách WO để nạp lại từ đầu">
+            <span>⚠️ Xóa Sạch WO</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- THANH ĐỒNG BỘ TIẾN ĐỘ THỰC TẾ & BỘ LỌC TRẠNG THÁI CẮT -->
+      <div class="flex flex-wrap items-center justify-between gap-3 p-3 bg-slate-50/80 rounded-xl border border-slate-200">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="setWoStatusFilter('ALL')" data-filter="ALL" class="btn-wo-filter px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-xs cursor-pointer transition-all">
+            Tất Cả (<span id="filterWoCountALL">342</span>)
+          </button>
+          <button type="button" onclick="setWoStatusFilter('pending')" data-filter="pending" class="btn-wo-filter px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 cursor-pointer transition-all">
+            ⚪ Chưa Cắt (<span id="filterWoCountPending">166</span>)
+          </button>
+          <button type="button" onclick="setWoStatusFilter('partial')" data-filter="partial" class="btn-wo-filter px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 cursor-pointer transition-all">
+            ⏳ Đang Cắt (<span id="filterWoCountPartial">4</span>)
+          </button>
+          <button type="button" onclick="setWoStatusFilter('done')" data-filter="done" class="btn-wo-filter px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 cursor-pointer transition-all">
+            ✓ Đã Cắt Đủ (<span id="filterWoCountDone">172</span>)
+          </button>
+          <button type="button" onclick="setWoStatusFilter('small')" data-filter="small" class="btn-wo-filter px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 cursor-pointer transition-all flex items-center gap-1 shadow-2xs" title="Lọc toàn bộ các lệnh WO nhỏ có quy cách ≤ 100m hoặc tổng mét ≤ 500m">
+            <span>⚡ WO Nhỏ (≤ 100m)</span> (<span id="filterWoCountSmall">0</span>)
+          </button>
+        </div>
+        <div class="flex items-center gap-2 grow sm:grow-0">
+          <div class="relative grow sm:w-64">
+            <input type="text" id="inputSearchWO" oninput="onSearchWoInput()" placeholder="🔍 Tìm WO, P/N, Mã cáp..." class="w-full pl-8 pr-3 py-1.5 border rounded-lg text-xs bg-white focus:outline-none focus:border-blue-500" />
+            <span class="absolute left-2.5 top-2 text-slate-400 text-xs">🔍</span>
+          </div>
+          <button type="button" id="btnSyncCutProgress" onclick="syncGoogleSheet(true)" class="px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold rounded-lg shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0 transition-all" title="Đồng bộ toàn bộ WO từ Plan Cable Cutting và tiến độ cắt thực tế (giữ nguyên lịch cắt)">
+            <span>🔄 Đồng Bộ Sheet & Tiến Độ Cắt (<span id="badgeWoDoneCount">0</span> Đã Xong)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- THANH HÀNH ĐỘNG KHI TÍCH CHỌN NHIỀU WO -->
+      <div id="barSelectedWOActions" class="hidden p-3 bg-amber-50 rounded-xl border border-amber-300 flex flex-wrap items-center justify-between gap-3 shadow-xs transition-all">
+        <div class="flex items-center gap-2">
+          <span class="text-base">☑️</span>
+          <span class="text-xs font-semibold text-slate-700">Đã chọn: <b id="countSelectedWO" class="text-amber-900 font-extrabold text-sm">0</b> lệnh WO</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="openBatchScheduleModal()" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-lg text-xs font-bold cursor-pointer shadow-xs flex items-center gap-1.5 transition-all">
+            <span>📅 Xếp Vào Lịch Ca Cắt...</span>
+          </button>
+          <button type="button" onclick="deleteSelectedWOs()" class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold cursor-pointer shadow-xs flex items-center gap-1 transition-all">
+            <span>🗑️ Xóa Các Lệnh Đã Chọn</span>
+          </button>
+          <button type="button" onclick="clearWoSelection()" class="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-xs font-semibold cursor-pointer transition-all">
+            Bỏ Chọn
+          </button>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+              <tr>
+                <th class="px-3 py-3 w-10 text-center">
+                  <input type="checkbox" id="checkAllWOTable" onchange="toggleSelectAllWO(this.checked)" class="rounded text-blue-600 cursor-pointer" title="Chọn tất cả các dòng đang hiển thị" />
+                </th>
+                <th class="px-4 py-3">Mã WO</th>
+                <th class="px-4 py-3">Part Number (P/N)</th>
+                <th class="px-4 py-3">Loại Cáp Thô</th>
+                <th class="px-4 py-3">Chiều Dài (m)</th>
+                <th class="px-4 py-3">Số lượng (pcs)</th>
+                <th class="px-4 py-3">Tổng mét cần cắt</th>
+                <th class="px-4 py-3">Tiến Độ Thực Tế (Sợi / Mét)</th>
+                <th class="px-4 py-3">Ngày giao Chuyền</th>
+                <th class="px-4 py-3 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="woTableBody" class="divide-y divide-slate-100">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <!-- SECTION 5: TRỢ LÝ ĐIỀU ĐỘ & AI THỰC CHIẾN -->
+    <section id="content-agent" class="hidden space-y-6">
+      <!-- Header Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+        <div class="flex items-center gap-2">
+          <span class="text-base font-extrabold text-slate-900">TRỢ LÝ ĐIỀU ĐỘ &amp; AI AGENTIC COPILOT</span>
+          <span class="text-xs text-slate-500 font-medium hidden sm:inline">| Tự động lập lịch 3 ca, giám sát tải máy, thực thi hành động thật</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="aiEngineBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="aiEngineBadgeText">Offline Heuristic Engine Sẵn Sàng</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- LIVE MONITOR STRIP (3 CA & SẢN XUẤT) -->
+      <div id="aiLiveMonitorStrip" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Máy Cắt &amp; 3 Ca</div>
+          <div id="aiStatMachines" class="text-xs font-bold text-slate-800 mt-1 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đang đồng bộ...
+          </div>
+        </div>
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Lệnh Cắt (Plan)</div>
+          <div id="aiStatWos" class="text-xs font-bold text-blue-700 mt-1">Đang đồng bộ...</div>
+        </div>
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Kho Đệm Cuộn</div>
+          <div id="aiStatStock" class="text-xs font-bold text-emerald-700 mt-1">Đang đồng bộ...</div>
+        </div>
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Cảnh Báo Quá Tải</div>
+          <div id="aiStatAlerts" class="text-xs font-bold text-slate-600 mt-1">0 Cảnh báo</div>
+        </div>
+      </div>
+
+      <!-- 1. CÔNG CỤ XỬ LÝ SỰ CỐ TƯƠNG TÁC -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+            <span>⚡ CÔNG CỤ XỬ LÝ SỰ CỐ TỨC THỜI (HÀNH ĐỘNG THẬT)</span>
+          </h4>
+          <p class="text-xs text-slate-500 mt-0.5">Chọn sự cố đang phát sinh để hệ thống quét dữ liệu thực tế, tính toán dồn máy và áp dụng dời lịch ngay:</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <button type="button" onclick="openIncidentMachineModal()" class="group p-4 text-left border-2 border-slate-200 hover:border-amber-500 rounded-2xl hover:bg-amber-50/40 transition-all cursor-pointer shadow-xs flex flex-col justify-between">
+            <div>
+              <div class="font-bold text-sm text-slate-900 group-hover:text-amber-700 flex items-center gap-2">
+                <span class="text-lg">⚠️</span> Máy Cắt Gặp Sự Cố / Dừng
+              </div>
+              <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">Chọn máy hỏng & ca hỏng -> Tự quét các WO bị nghẽn và san tải sang máy khác còn trống.</p>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-amber-600 group-hover:translate-x-0.5 transition-transform">
+              <span>Mở công cụ xử lý</span> <span>&rarr;</span>
+            </div>
+          </button>
+          <button type="button" onclick="openIncidentShortageModal()" class="group p-4 text-left border-2 border-slate-200 hover:border-blue-500 rounded-2xl hover:bg-blue-50/40 transition-all cursor-pointer shadow-xs flex flex-col justify-between">
+            <div>
+              <div class="font-bold text-sm text-slate-900 group-hover:text-blue-700 flex items-center gap-2">
+                <span class="text-lg">✂️</span> Hao Hụt / Thiếu Cáp Cuộn
+              </div>
+              <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">Nhập mét cáp thiếu -> Tự động rà soát kho đệm, đề xuất cuộn lẻ bù tối ưu và khấu trừ kho.</p>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-blue-600 group-hover:translate-x-0.5 transition-transform">
+              <span>Mở công cụ xử lý</span> <span>&rarr;</span>
+            </div>
+          </button>
+          <button type="button" onclick="openIncidentRushModal()" class="group p-4 text-left border-2 border-slate-200 hover:border-rose-500 rounded-2xl hover:bg-rose-50/40 transition-all cursor-pointer shadow-xs flex flex-col justify-between">
+            <div>
+              <div class="font-bold text-sm text-slate-900 group-hover:text-rose-700 flex items-center gap-2">
+                <span class="text-lg">🔥</span> Đơn Hàng Khẩn Cấp (Rush Order)
+              </div>
+              <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">Chọn WO cần gấp -> Chen ưu tiên đầu ca và tự động dời gối đầu các WO sau sang ngày kế tiếp.</p>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-rose-600 group-hover:translate-x-0.5 transition-transform">
+              <span>Mở công cụ xử lý</span> <span>&rarr;</span>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. QUẢN LÝ QUY TẮC ĐIỀU ĐỘ & TỰ HỌC (FACTORY KNOWLEDGE BASE) -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+              <span>🧠 BỘ QUY TẮC ĐIỀU ĐỘ &amp; KINH NGHIỆM XƯỞNG (TỰ HỌC)</span>
+            </h4>
+            <p class="text-xs text-slate-500 mt-0.5">Nạp thêm quy tắc thực tế của bạn để AI và thuật toán tự động tuân thủ khi xếp lịch:</p>
+          </div>
+          <span id="rulesCountBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">2 Quy tắc mặc định</span>
+        </div>
+        <!-- Rules List -->
+        <div id="factoryRulesList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+        <!-- Add New Rule Bar -->
+        <div class="pt-2 border-t border-slate-100 flex flex-wrap sm:flex-nowrap gap-2">
+          <input type="text" id="inputNewRule" placeholder="Nhập quy tắc mới (VD: Máy 01 ưu tiên cáp Ribbon, Thứ 6 không xếp quá 12,000m...)" class="flex-1 px-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500" onkeydown="if(event.key==='Enter') addFactoryRule()" />
+          <button type="button" onclick="addFactoryRule()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl shadow-xs cursor-pointer whitespace-nowrap">+ Thêm Quy Tắc</button>
+        </div>
+      </div>
+
+      <!-- 3. CHATBOT TRỢ LÝ ĐIỀU ĐỘ THỰC CHIẾN (AI ASSISTANT) -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+              <span>💬 HỎI ĐÁP &amp; PHÂN TÍCH ĐIỀU ĐỘ SẢN XUẤT</span>
+            </h4>
+            <p class="text-xs text-slate-500 mt-0.5">Phân tích trực tiếp từ dữ liệu thật (lịch tuần, tồn kho, WO). Tự động dùng Gemini AI nếu đã có key hoặc chạy Heuristic Engine offline.</p>
+          </div>
+          <button type="button" onclick="clearAiChat()" class="text-xs text-slate-400 hover:text-slate-600 font-medium cursor-pointer">Xóa lịch sử chat</button>
+        </div>
+        <!-- Prompt Chips -->
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <button type="button" onclick="sendAiChatQuery('Kiểm tra tải trọng 3 ca (Ca 1, Ca 2, Ca 3) và tình trạng quá tải của các máy tuần này')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 transition-colors cursor-pointer font-medium">📊 Kiểm tra tải 3 ca &amp; quá tải</button>
+          <button type="button" onclick="sendAiChatQuery('Hãy tự động lập lịch cắt tối ưu cho tất cả các WO theo định mức SWH')" class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer font-bold">🚀 Tự động phân bổ lịch tối ưu</button>
+          <button type="button" onclick="sendAiChatQuery('Có đơn hàng WO nào có nguy cơ trễ hạn giao FQC không?')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 transition-colors cursor-pointer font-medium">⚠️ Kiểm tra đơn trễ hạn FQC</button>
+          <button type="button" onclick="sendAiChatQuery('Báo cáo chi tiết tồn kho cuộn đệm cáp khả dụng tại xưởng')" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 transition-colors cursor-pointer font-medium">📦 Tồn kho cuộn đệm khả dụng</button>
+          <button type="button" onclick="sendAiChatQuery('Thống kê số lượng WO theo từng Line F1, F3.1, F3.2, F2')" class="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 transition-colors cursor-pointer font-medium">🔍 Thống kê theo Line (F1, F3.1, F3.2, F2)</button>
+          <button type="button" onclick="sendAiChatQuery('Xóa toàn bộ lịch tuần này')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors cursor-pointer font-medium">🧹 Xóa lịch tuần này</button>
+        </div>
+        <!-- Messages Box -->
+        <div id="aiChatMessages" class="min-h-[380px] max-h-[520px] overflow-y-auto custom-scroll space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs"></div>
+        <!-- Chat Input Form -->
+        <div class="flex gap-2">
+          <input type="text" id="inputAiChat" placeholder="Hỏi trợ lý điều độ (VD: Máy 02 hỏng ngày Thứ 3, dời sang Máy 01 giúp tôi...)" class="flex-1 px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 shadow-xs" onkeydown="if(event.key==='Enter') submitAiChat()" />
+          <button type="button" id="btnSendAiChat" onclick="submitAiChat()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5">
+            <span>⚡ Gửi Câu Hỏi</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+  <!-- MODAL: THÊM WO VÀO Ô LỊCH CỤ THỂ (CHIA 4 CỘT F1, F2, F3.1, F3.2) -->
+  <div id="modalAddSchedule" onclick="if(event.target === this) closeModal('modalAddSchedule')" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl max-w-6xl w-full max-h-[92dvh] flex flex-col p-3.5 sm:p-5 gap-2.5 sm:gap-3 overflow-hidden mobile-safe-bottom">
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg font-bold border border-blue-200/80 dark:border-blue-800/80 shadow-xs">
+            📅
+          </div>
+          <div>
+            <h3 id="modalAddScheduleTitle" class="font-bold text-sm sm:text-base text-slate-800 dark:text-white">Thêm Lệnh Vào Ca Cắt (F1 - F2 - F3.1 - F3.2)</h3>
+            <div class="flex items-center gap-2 mt-0.5 text-xs">
+              <span class="text-slate-500 dark:text-slate-400">Vị trí xếp:</span>
+              <span id="labelSchTarget" class="font-bold text-blue-700 dark:text-blue-400 font-mono bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded-lg border border-blue-200/80 dark:border-blue-800/80">Máy 01 - Thứ 2</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalAddSchedule')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-2xl font-bold cursor-pointer p-1 rounded-xl transition-colors" title="Đóng (Esc)">&times;</button>
+      </div>
+
+      <input type="hidden" id="inputSchMachineId" value="" />
+      <input type="hidden" id="inputSchDayIndex" value="" />
+      <input type="hidden" id="inputSchDate" value="" />
+      <!-- Hidden input to store chosen woId for seamless compatibility with all handlers -->
+      <input type="hidden" id="selectSchWo" value="" />
+
+      <!-- Modal Scrollable Body (keeps header & footer always visible on compact/macOS viewports) -->
+      <div class="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto custom-scroll pr-0.5">
+      <!-- Search & Line Filter Bar -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
+        <div class="relative flex-1">
+          <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">🔍</span>
+          <input type="text" id="inputSearchSchWo" placeholder="Tìm theo số WO, mã cáp, P/N, tên đơn..." oninput="onSearchSchWoInput(this.value)" class="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-800 transition-all placeholder:text-slate-400" />
+          <button type="button" id="btnClearSearchSchWo" onclick="clearSchWoSearch()" class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm cursor-pointer">&times;</button>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap shrink-0">
+          <label class="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer transition-colors select-none" title="Chỉ hiển thị các lệnh WO chưa được xếp vào máy nào">
+            <input type="checkbox" id="chkSchHideScheduled" onchange="onToggleSchHideScheduled(this.checked)" class="rounded text-blue-600 focus:ring-blue-500 w-3.5 h-3.5 cursor-pointer" />
+            <span>Ẩn lệnh đã có máy</span>
+          </label>
+
+          <!-- Quick Tabs (Tất Cả, F1, F2, F3.1, F3.2) -->
+          <div class="flex items-center gap-1.5 overflow-x-auto custom-scroll py-0.5" id="tabsSchLineFilter">
+            <button type="button" onclick="setSchLineTab('ALL')" id="tabSchLineALL" class="tab-sch-line active px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-blue-600 text-white shadow-xs cursor-pointer">
+              Tất Cả
+            </button>
+            <button type="button" onclick="setSchLineTab('F1')" id="tabSchLineF1" class="tab-sch-line px-3 py-1.5 rounded-xl text-xs font-semibold transition-all bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-900/30 cursor-pointer">
+              🟦 F1 <span id="badgeCountSchF1" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">0</span>
+            </button>
+            <button type="button" onclick="setSchLineTab('F2')" id="tabSchLineF2" class="tab-sch-line px-3 py-1.5 rounded-xl text-xs font-semibold transition-all bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 cursor-pointer">
+              🟩 F2 <span id="badgeCountSchF2" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300">0</span>
+            </button>
+            <button type="button" onclick="setSchLineTab('F3.1')" id="tabSchLineF3_1" class="tab-sch-line px-3 py-1.5 rounded-xl text-xs font-semibold transition-all bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-purple-50 dark:hover:bg-purple-900/30 cursor-pointer">
+              🟪 F3.1 <span id="badgeCountSchF3_1" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300">0</span>
+            </button>
+            <button type="button" onclick="setSchLineTab('F3.2')" id="tabSchLineF3_2" class="tab-sch-line px-3 py-1.5 rounded-xl text-xs font-semibold transition-all bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-900/30 cursor-pointer">
+              🟪 F3.2 <span id="badgeCountSchF3_2" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-fuchsia-100 dark:bg-fuchsia-900 text-fuchsia-700 dark:text-fuchsia-300">0</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUICK BATCH SELECTION TOOLBAR (DÀNH CHO WO NHỎ & GOM LÔ) -->
+      <div class="flex items-center justify-between gap-2 flex-wrap bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 text-xs shrink-0">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">⚡ Chọn Nhanh:</span>
+          <button type="button" onclick="selectSchSmallWos(50)" class="px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 font-bold text-[11px] border border-amber-200 dark:border-amber-800 cursor-pointer transition-colors shadow-2xs" title="Tự động chọn toàn bộ các lệnh WO rất nhỏ có quy cách ≤ 50m">
+            🎯 WO Rất Nhỏ (≤ 50m)
+          </button>
+          <button type="button" onclick="selectSchSmallWos(100)" class="px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 text-blue-800 dark:text-blue-200 font-bold text-[11px] border border-blue-200 dark:border-blue-800 cursor-pointer transition-colors shadow-2xs" title="Tự động chọn toàn bộ các lệnh WO nhỏ có quy cách ≤ 100m">
+            ⚡ WO Nhỏ (≤ 100m)
+          </button>
+          <button type="button" onclick="selectSchSameCableWos()" class="px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 font-bold text-[11px] border border-emerald-200 dark:border-emerald-800 cursor-pointer transition-colors shadow-2xs" title="Gom chọn tất cả các lệnh WO có cùng mã cáp với WO đang chọn để tiện cắt 1 cuộn">
+            🔗 Cùng Mã Cáp
+          </button>
+          <button type="button" onclick="selectSchAllVisible()" class="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-[11px] cursor-pointer transition-colors">
+            ☑️ Chọn Hết Đang Xem
+          </button>
+          <button type="button" onclick="clearSchSelection()" class="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 text-slate-500 font-medium text-[11px] border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors">
+            Bỏ Chọn
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Đã chọn: <b id="schSelectedCountBadge" class="text-blue-700 dark:text-blue-400 font-extrabold text-sm font-mono">0</b> lệnh
+          </span>
+        </div>
+      </div>
+
+      <!-- 4 COLUMNS BOARD CONTAINER (F1, F2, F3.1, F3.2) -->
+      <div id="boxSch3Columns" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 flex-1 min-h-[160px] md:max-h-[340px]">
+        <!-- CỘT 1: F1 -->
+        <div id="colSchContainerF1" class="flex flex-col min-h-[160px] md:min-h-0 md:h-full max-h-[340px] rounded-2xl border border-blue-200/90 dark:border-blue-900/60 bg-blue-50/20 dark:bg-blue-950/20 overflow-hidden">
+          <div class="p-2.5 bg-blue-100/70 dark:bg-blue-950/60 border-b border-blue-200/90 dark:border-blue-900/80 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-blue-600 animate-pulse"></span>
+              <span class="font-bold text-xs text-blue-900 dark:text-blue-200">F1</span>
+            </div>
+            <span id="colSchHeaderCountF1" class="text-[11px] font-semibold text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full bg-blue-200/60 dark:bg-blue-900/60">0 lệnh</span>
+          </div>
+          <div id="colSchListF1" class="flex-1 min-h-0 overflow-y-auto custom-scroll p-2 space-y-2 text-xs">
+            <!-- Cards F1 injected by JS -->
+          </div>
+        </div>
+
+        <!-- CỘT 2: F2 -->
+        <div id="colSchContainerF2" class="flex flex-col min-h-[160px] md:min-h-0 md:h-full max-h-[340px] rounded-2xl border border-emerald-200/90 dark:border-emerald-900/60 bg-emerald-50/20 dark:bg-emerald-950/20 overflow-hidden">
+          <div class="p-2.5 bg-emerald-100/70 dark:bg-emerald-950/60 border-b border-emerald-200/90 dark:border-emerald-900/80 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+              <span class="font-bold text-xs text-emerald-900 dark:text-emerald-200">F2</span>
+            </div>
+            <span id="colSchHeaderCountF2" class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full bg-emerald-200/60 dark:bg-emerald-900/60">0 lệnh</span>
+          </div>
+          <div id="colSchListF2" class="flex-1 min-h-0 overflow-y-auto custom-scroll p-2 space-y-2 text-xs">
+            <!-- Cards F2 injected by JS -->
+          </div>
+        </div>
+
+        <!-- CỘT 3: F3.1 -->
+        <div id="colSchContainerF3_1" class="flex flex-col min-h-[160px] md:min-h-0 md:h-full max-h-[340px] rounded-2xl border border-purple-200/90 dark:border-purple-900/60 bg-purple-50/20 dark:bg-purple-950/20 overflow-hidden">
+          <div class="p-2.5 bg-purple-100/70 dark:bg-purple-950/60 border-b border-purple-200/90 dark:border-purple-900/80 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span>
+              <span class="font-bold text-xs text-purple-900 dark:text-purple-200">F3.1</span>
+            </div>
+            <span id="colSchHeaderCountF3_1" class="text-[11px] font-semibold text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded-full bg-purple-200/60 dark:bg-purple-900/60">0 lệnh</span>
+          </div>
+          <div id="colSchListF3_1" class="flex-1 min-h-0 overflow-y-auto custom-scroll p-2 space-y-2 text-xs">
+            <!-- Cards F3.1 injected by JS -->
+          </div>
+        </div>
+
+        <!-- CỘT 4: F3.2 -->
+        <div id="colSchContainerF3_2" class="flex flex-col min-h-[160px] md:min-h-0 md:h-full max-h-[340px] rounded-2xl border border-fuchsia-200/90 dark:border-fuchsia-900/60 bg-fuchsia-50/20 dark:bg-fuchsia-950/20 overflow-hidden">
+          <div class="p-2.5 bg-fuchsia-100/70 dark:bg-fuchsia-950/60 border-b border-fuchsia-200/90 dark:border-fuchsia-900/80 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-fuchsia-600"></span>
+              <span class="font-bold text-xs text-fuchsia-900 dark:text-fuchsia-200">F3.2</span>
+            </div>
+            <span id="colSchHeaderCountF3_2" class="text-[11px] font-semibold text-fuchsia-700 dark:text-fuchsia-300 px-2 py-0.5 rounded-full bg-fuchsia-200/60 dark:bg-fuchsia-900/60">0 lệnh</span>
+          </div>
+          <div id="colSchListF3_2" class="flex-1 min-h-0 overflow-y-auto custom-scroll p-2 space-y-2 text-xs">
+            <!-- Cards F3.2 injected by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- SELECTED WO PREVIEW & QUICK ACTIONS -->
+      <div id="boxSchWoInfo" class="hidden p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs space-y-2 shrink-0">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="labelSchWoChosen" class="font-bold text-slate-800 dark:text-white"></span>
+            <span id="labelSchWoLine" class="px-2 py-0.5 rounded-full font-bold text-[10px]"></span>
+            <span id="labelSchWoStatus" class="font-medium text-xs"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="labelSchWoLength" class="font-mono text-slate-600 dark:text-slate-300 text-xs font-semibold"></span>
+            <span id="labelSchWoTotal" class="text-[11px] text-slate-500 dark:text-slate-400"></span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
+          <span class="text-slate-500 dark:text-slate-400 text-xs font-medium">⚡ Chọn nhanh số sợi cắt:</span>
+          <button type="button" onclick="setSchQuickPcs(1)" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 text-amber-900 dark:text-amber-200 font-bold text-xs border border-amber-300 dark:border-amber-700 transition-colors cursor-pointer">+1 sợi</button>
+          <button type="button" onclick="setSchQuickPcs(2)" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 text-amber-900 dark:text-amber-200 font-bold text-xs border border-amber-300 dark:border-amber-700 transition-colors cursor-pointer">+2 sợi</button>
+          <button type="button" onclick="setSchQuickPcs(5)" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 text-amber-900 dark:text-amber-200 font-bold text-xs border border-amber-300 dark:border-amber-700 transition-colors cursor-pointer">+5 sợi</button>
+          <button type="button" onclick="setSchQuickPcs('full')" class="px-2.5 py-1 rounded-lg bg-blue-100 hover:bg-blue-200 dark:bg-blue-950/60 dark:hover:bg-blue-900/80 text-blue-900 dark:text-blue-200 font-bold text-xs border border-blue-300 dark:border-blue-700 transition-colors cursor-pointer">🎯 Toàn bộ còn lại</button>
+        </div>
+      </div>
+
+      <!-- EXECUTION INPUTS ROW -->
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 shrink-0 text-xs">
+        <div>
+          <label class="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Ca Cắt *</label>
+          <select id="selectSchShift" class="w-full px-2.5 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500 font-semibold text-blue-800 dark:text-blue-300 text-xs">
+            <option value="Ca 1">Ca 1 (06h - 14h)</option>
+            <option value="Ca 2">Ca 2 (14h - 22h)</option>
+            <option value="Ca 3">Ca 3 (22h - 06h)</option>
+          </select>
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Số sợi (pcs)</label>
+          <input type="number" id="inputSchPcs" min="1" step="1" oninput="onSchPcsChange()" placeholder="1" class="w-full px-2.5 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 font-mono font-bold text-amber-800 dark:text-amber-300 focus:outline-none focus:border-blue-500 text-xs" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Số mét (m) *</label>
+          <input type="number" id="inputSchMeters" step="0.1" oninput="onSchMetersChange()" placeholder="10" class="w-full px-2.5 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 font-mono font-bold text-blue-700 dark:text-blue-400 focus:outline-none focus:border-blue-500 text-xs" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Ghi Chú Ca Cắt</label>
+          <input type="text" id="inputSchNote" placeholder="Cắt bù / Test mẫu..." class="w-full px-2.5 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500 text-xs text-slate-800 dark:text-slate-200" />
+        </div>
+      </div>
+      </div>
+
+      <!-- MODAL FOOTER -->
+      <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 shrink-0">
+        <div class="text-[11px] text-slate-400 dark:text-slate-500 flex items-center gap-1.5 hidden sm:flex">
+          <span>💡</span>
+          <span>Click chọn thẻ WO trong 4 cột F1, F2, F3.1, F3.2 để xếp ca cắt.</span>
+        </div>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('modalAddSchedule')" class="px-4 py-2 border rounded-xl text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold cursor-pointer transition-colors">Đóng / Hủy</button>
+          <button type="button" onclick="confirmAddScheduleItem()" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-600/20 cursor-pointer flex items-center gap-1.5 transition-all">
+            <span>➕ Xếp Vào Lịch Ca</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: TRA CỨU NHANH LỆNH ĐANG THỰC THI & TỒN QUÁ KHỨ CHƯA HOÀN THÀNH -->
+  <div id="modalActiveBacklog" onclick="if(event.target === this) closeModal('modalActiveBacklog')" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl max-w-3xl w-full max-h-[90dvh] sm:max-h-[86vh] flex flex-col p-3.5 sm:p-5 gap-3 overflow-hidden mobile-safe-bottom">
+      <!-- Header -->
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center text-lg font-bold border border-amber-200/80 dark:border-amber-800/80 shadow-xs">
+            ⏳
+          </div>
+          <div>
+            <h3 class="font-bold text-sm sm:text-base text-slate-800 dark:text-white">Lệnh Đang Thực Thi &amp; Tồn Quá Khứ Chưa Xong</h3>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Gom toàn bộ WO đang treo trên máy mà chưa cắt đủ — bấm <b>Đi tới ca</b> hoặc <b>Dời Hôm nay</b> ngay.</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalActiveBacklog')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-2xl font-bold cursor-pointer p-1 rounded-xl transition-colors" title="Đóng">&times;</button>
+      </div>
+
+      <!-- Search & Filter Tabs -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+        <div class="relative flex-1">
+          <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400 text-xs">🔍</span>
+          <input type="text" id="inputSearchActiveBacklog" placeholder="Tìm số WO, mã cáp, tên máy, ca..." oninput="renderActiveBacklogList()" class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500 placeholder:text-slate-400" />
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+          <button type="button" id="btnBacklogFilterAll" onclick="setActiveBacklogFilter('all')" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-blue-600 text-white cursor-pointer transition-all">Tất cả (<span id="cntBacklogAll">0</span>)</button>
+          <button type="button" id="btnBacklogFilterPast" onclick="setActiveBacklogFilter('past')" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 cursor-pointer transition-all">🔴 Tồn quá khứ (<span id="cntBacklogPast">0</span>)</button>
+          <button type="button" id="btnBacklogFilterCurrent" onclick="setActiveBacklogFilter('current')" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 cursor-pointer transition-all">🟡 Hôm nay / Sắp tới (<span id="cntBacklogCurrent">0</span>)</button>
+          <button type="button" id="btnBacklogFilterDone" onclick="setActiveBacklogFilter('done')" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 cursor-pointer transition-all">🟢 Vừa hoàn thành (<span id="cntBacklogDone">0</span>)</button>
+        </div>
+      </div>
+
+      <!-- List Body -->
+      <div id="activeBacklogList" class="flex-1 min-h-0 overflow-y-auto custom-scroll space-y-2.5 pr-1">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+  </div>
+    <!-- MODAL: GHI NHẬN SẢN LƯỢNG THỰC TẾ CẮT TRONG CA -->
+  <div id="modalQuickLogCut" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="p-1.5 rounded-lg bg-emerald-100 text-emerald-800 font-bold text-xs">✂️ SẢN LƯỢNG CA</span>
+          <h3 class="font-bold text-sm text-slate-800">Ghi Nhận Số Sợi Đã Chạy</h3>
+        </div>
+        <button type="button" onclick="closeModal('modalQuickLogCut')" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <input type="hidden" id="quickLogScheduleId" value="" />
+
+      <div class="space-y-3 text-xs">
+        <!-- Thông tin thẻ lịch -->
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-mono font-bold text-blue-900 text-sm" id="lblQuickLogWo">WO 427118</span>
+            <span class="px-2 py-0.5 rounded font-bold text-[10px] bg-blue-50 text-blue-700 border border-blue-200" id="lblQuickLogShift">Ca 1 • Thứ 3 (03/11)</span>
+          </div>
+          <div class="text-[11px] text-slate-600 flex items-center justify-between pt-1 border-t border-slate-200/60">
+            <span id="lblQuickLogMachine" class="font-semibold text-slate-800">Máy Cắt 01</span>
+            <span id="lblQuickLogPnCable" class="font-mono text-slate-500">P/N: ...</span>
+          </div>
+          <div class="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/60 text-slate-600">
+            <span>Kế hoạch ca này: <b id="lblQuickLogPlanPcs" class="text-blue-800 font-mono">10 sợi</b> (<span id="lblQuickLogPlanMeters">1.795m</span>)</span>
+            <span>Tổng toàn WO: <b id="lblQuickLogTotalWo" class="font-mono text-purple-700">30 sợi</b></span>
+          </div>
+        </div>
+
+        <!-- Nhập số sợi đã chạy thực tế -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="font-bold text-slate-800">Số sợi đã chạy thực tế trong ca (pcs) *</label>
+            <span class="text-[10px] text-slate-500 font-medium">Kế hoạch ca: <span id="lblQuickLogTargetPcs" class="font-mono font-bold text-blue-700">10</span> sợi</span>
+          </div>
+          <div class="relative">
+            <input type="number" id="inputQuickLogActualPcs" min="0" step="1" oninput="onQuickLogPcsChange()" 
+                   class="w-full px-3 py-2.5 text-base font-bold font-mono text-emerald-800 border-2 border-emerald-400 rounded-xl focus:outline-none focus:border-emerald-600 shadow-2xs" 
+                   placeholder="0" />
+            <span class="absolute right-3 top-2.5 text-xs font-bold text-slate-400">sợi / pcs</span>
+          </div>
+        </div>
+
+        <!-- Nút chọn nhanh tiến độ -->
+        <div>
+          <span class="text-slate-500 text-[10px] font-semibold block mb-1">Chọn nhanh tiến độ ca:</span>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button type="button" onclick="setQuickLogPcsCount(0)" 
+                    class="py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] border border-slate-200 cursor-pointer text-center transition-all">
+              ⚪ 0s (Chưa)
+            </button>
+            <button type="button" onclick="setQuickLogPcsPercent(30)" 
+                    class="py-1.5 px-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[10px] border border-amber-200 cursor-pointer text-center transition-all">
+              ⏳ 30%
+            </button>
+            <button type="button" onclick="setQuickLogPcsPercent(50)" 
+                    class="py-1.5 px-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[10px] border border-amber-200 cursor-pointer text-center transition-all">
+              ⏳ 50%
+            </button>
+            <button type="button" onclick="setQuickLogPcsPercent(100)" 
+                    class="py-1.5 px-2 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-[10px] border border-emerald-300 cursor-pointer text-center transition-all">
+              ✅ 100% (Xong)
+            </button>
+          </div>
+        </div>
+
+        <!-- Trực quan thanh tiến độ ca -->
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-medium text-slate-600">Tiến độ ca: <b id="lblQuickLogPercent" class="font-mono text-emerald-700">0%</b></span>
+            <span class="text-slate-500">Số mét cắt: <b id="lblQuickLogActualMeters" class="font-mono text-blue-700">0m</b></span>
+          </div>
+          <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+            <div id="barQuickLogProgress" class="bg-emerald-500 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div class="text-[10px] text-slate-500 flex items-center justify-between pt-0.5">
+            <span>Tiến độ tổng toàn bộ WO:</span>
+            <b id="lblQuickLogTotalAfter" class="text-purple-700 font-mono font-bold">0 / 30 pcs (0%)</b>
+          </div>
+        </div>
+
+        <!-- Trạng thái & ghi chú -->
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Trạng thái ca cắt</label>
+            <select id="selectQuickLogStatus" class="w-full px-2.5 py-2 border rounded-lg bg-white focus:outline-none focus:border-blue-500 font-semibold text-xs text-slate-800">
+              <option value="pending">⚪ Chưa chạy (0%)</option>
+              <option value="partial">⏳ Đang chạy dở</option>
+              <option value="done">✅ Đã hoàn thành ca</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Ghi chú / Người chạy</label>
+            <input type="text" id="inputQuickLogNote" placeholder="Vd: Ca 1 đạt chuẩn..." class="w-full px-2.5 py-2 border rounded-lg focus:outline-none focus:border-blue-500 text-xs" />
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeModal('modalQuickLogCut')" class="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Đóng</button>
+        <button type="button" onclick="saveQuickLogCut()" class="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-lg text-xs font-bold shadow-md cursor-pointer transition-all active:scale-95 flex items-center gap-1.5">
+          <span>💾 Lưu & Cập Nhật Sản Lượng</span>
+        </button>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL: NHẬP / SỬA LÔ CÁP -->
+  <div id="modalAddStock" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="modalStockTitle" class="font-bold text-sm text-slate-800">Nhập Cuộn / Lô Cáp Mới</h3>
+        <button type="button" onclick="closeModal('modalAddStock')" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <input type="hidden" id="editStockId" value="" />
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Mã Lô / Cuộn (Drum ID) *</label>
+          <input type="text" id="inputStockLot" placeholder="DRUM-2026-001" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500 font-mono" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Chọn Loại Cáp Thô *</label>
+          <select id="inputStockCableCodeSelect" class="w-full px-3 py-2 border rounded-lg bg-white focus:outline-none focus:border-blue-500 font-semibold"></select>
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Tổng Số Mét Nhận Từ Kho (m) *</label>
+          <input type="number" id="inputStockMeters" placeholder="Nhập số mét (vd: 10000, 25000, 50000...)" class="w-full px-3 py-2 border rounded-lg font-mono focus:outline-none focus:border-blue-500 font-bold text-blue-700" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Ngày Nhận Về Xưởng</label>
+          <input type="date" id="inputStockDate" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Ghi chú</label>
+          <input type="text" id="inputStockNote" placeholder="Ghi chú về lô hàng..." class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeModal('modalAddStock')" class="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
+        <button type="button" onclick="saveStockForm()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer">Lưu Lô Cáp</button>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL: THÊM / SỬA MÃ CÁP -->
+  <div id="modalAddCableType" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="modalCableTypeTitle" class="font-bold text-sm text-slate-800">Thêm Mã Cáp Mới</h3>
+        <button type="button" onclick="closeModal('modalAddCableType')" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <input type="hidden" id="editCableTypeId" value="" />
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Mã Cáp (Code / P/N) *</label>
+          <input type="text" id="inputCableCode" placeholder="CABLE-12F-SM" class="w-full px-3 py-2 border rounded-lg font-mono font-semibold focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Tên / Mô Tả Quy Cách *</label>
+          <input type="text" id="inputCableName" placeholder="Cáp 12F Singlemode G657A1 LSZH" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Số Sợi (Fibers) *</label>
+            <input type="number" id="inputCableFibers" placeholder="12" class="w-full px-3 py-2 border rounded-lg font-mono focus:outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Loại Vỏ (Jacket)</label>
+            <input type="text" id="inputCableJacket" placeholder="LSZH / OFNR" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500" />
+          </div>
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Tiêu Chuẩn Quang</label>
+          <input type="text" id="inputCableStandard" placeholder="SM G657A1 / OM4" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeModal('modalAddCableType')" class="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
+        <button type="button" onclick="saveCableTypeForm()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer">Lưu Mã Cáp</button>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL: THÊM / SỬA WO -->
+  <div id="modalAddWO" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="modalWOTitle" class="font-bold text-sm text-slate-800">Thêm Lệnh Cắt Cáp (WO)</h3>
+        <button type="button" onclick="closeModal('modalAddWO')" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <input type="hidden" id="editWoId" value="" />
+      <div class="space-y-3 text-xs">
+        <div class="p-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold text-blue-900 flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              <span>Link Plan Cable Cutting</span>
+            </span>
+            <span id="f1StatusBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-semibold border border-blue-200">342 WO sẵn sàng</span>
+          </div>
+          <div class="flex gap-1.5">
+            <div class="relative flex-1">
+              <input type="text" id="inputSearchF1" list="listF1Wos" placeholder="Gõ mã WO (vd: 423290) hoặc P/N..." class="w-full px-3 py-1.5 text-xs bg-white border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono shadow-xs" oninput="onF1SearchInput(this.value)" />
+              <datalist id="listF1Wos"></datalist>
+            </div>
+            <button type="button" onclick="applyF1Lookup()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs flex items-center gap-1 shrink-0 cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+              <span>Lấy dữ liệu</span>
+            </button>
+          </div>
+          <div id="boxF1Preview" class="hidden text-[11px] bg-white p-2.5 rounded-lg border border-blue-200 text-slate-700 space-y-1 shadow-xs">
+            <div class="flex items-center justify-between">
+              <span id="f1PreviewCust" class="font-bold text-blue-900">ORACLE AMERICA, INC.</span>
+              <span id="f1PreviewLine" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">Line F3.1</span>
+            </div>
+            <div id="f1PreviewDesc" class="text-slate-600 text-[10px] leading-tight">PIGTAIL, MPO/APC(M) 36x, 288F</div>
+            <div class="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-100">
+              <span>SL Đơn: <b id="f1PreviewQty" class="text-slate-800">10</b> cái</span>
+              <span>Ngày xuất: <b id="f1PreviewDate" class="text-slate-800">10/9/2026</b></span>
+            </div>
+          </div>
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Mã WO *</label>
+          <input type="text" id="inputWoNumber" placeholder="423290" list="listF1Wos" oninput="checkF1AutoFill(this.value)" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500 font-mono font-semibold" />
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="font-semibold text-slate-700">Part Number (P/N Thành Phẩm) *</label>
+            <span id="bomMatchBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">Tự động tra BOM</span>
+          </div>
+          <input type="text" id="inputWoPN" placeholder="942-97919-F0170" oninput="onWoPnInput(this.value)" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500 font-mono" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Sử Dụng Cáp Thô *</label>
+          <select id="inputWoCableSelect" class="w-full px-3 py-2 border rounded-lg bg-white focus:outline-none focus:border-blue-500 font-semibold"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Chiều Dài Cáp (m/cái)</label>
+            <input type="number" step="0.1" id="inputWoLength" placeholder="10" class="w-full px-3 py-2 border rounded-lg font-mono focus:outline-none focus:border-blue-500" value="10" oninput="calcTotalMeters()" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Số Lượng (sợi/cái)</label>
+            <input type="number" id="inputWoQty" placeholder="1000" class="w-full px-3 py-2 border rounded-lg font-mono focus:outline-none focus:border-blue-500" value="1000" oninput="calcTotalMeters()" />
+          </div>
+        </div>
+        <div class="p-3 bg-blue-50/50 rounded-xl border border-blue-100 flex items-center justify-between">
+          <span class="text-slate-600 font-medium">Tổng mét cáp cần cắt:</span>
+          <span id="labelTotalMeters" class="font-bold text-blue-700 text-sm font-mono">10,000 m</span>
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Ngày Chuyền Sau Cần Hàng (Due Date)</label>
+          <input type="date" id="inputWoDueDate" class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeModal('modalAddWO')" class="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
+        <button type="button" onclick="saveNewWO()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer">Lưu Lệnh Cắt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ĐIỀU CHỈNH LỆNH CẮT TRÊN MÁY (EDIT SCHEDULE ITEM) -->
+  <div id="modalEditScheduleItem" onclick="if(event.target === this) closeEditScheduleItemModal()" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
+    <div class="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-lg w-full p-4 sm:p-6 space-y-4 border border-slate-200 dark:border-slate-800 transform transition-all max-h-[92dvh] overflow-y-auto custom-scroll mobile-safe-bottom">
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg font-bold border border-blue-200 dark:border-blue-800 shadow-xs">
+            ✏️
+          </div>
+          <div>
+            <h3 class="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">Điều Chỉnh Lệnh Cắt Trên Máy</h3>
+            <p id="editSchSubtitle" class="text-xs text-slate-500 dark:text-slate-400 font-mono">WO ...</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeEditScheduleItemModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold p-1 cursor-pointer">&times;</button>
+      </div>
+
+      <input type="hidden" id="editSchItemId" />
+
+      <!-- WO Context Box -->
+      <div id="editSchContextBox" class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2 text-xs">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <!-- Quantity Adjust Box -->
+      <div class="p-3.5 rounded-2xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/60 space-y-3">
+        <label class="block font-bold text-xs text-blue-950 dark:text-sky-200">🎯 Khối lượng xếp vào ca này:</label>
+        
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Số sợi cắt (pcs):</label>
+            <input type="number" id="inputEditSchPcs" min="1" step="1" oninput="onEditSchPcsChange()" 
+                   class="w-full px-3 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 font-mono font-black text-amber-800 dark:text-amber-300 text-sm focus:outline-none focus:border-blue-500 shadow-2xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Chiều dài cắt (mét):</label>
+            <input type="number" id="inputEditSchMeters" step="0.1" min="0.1" oninput="onEditSchMetersChange()" 
+                   class="w-full px-3 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 font-mono font-black text-blue-700 dark:text-sky-300 text-sm focus:outline-none focus:border-blue-500 shadow-2xs" />
+          </div>
+        </div>
+
+        <!-- Quick Pcs Select Buttons -->
+        <div class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-blue-200/60 dark:border-blue-900/40">
+          <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">⚡ Chọn nhanh:</span>
+          <button type="button" onclick="setEditSchQuickPcs(1)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/50 text-slate-800 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 cursor-pointer shadow-2xs">1 sợi</button>
+          <button type="button" onclick="setEditSchQuickPcs(2)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/50 text-slate-800 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 cursor-pointer shadow-2xs">2 sợi</button>
+          <button type="button" onclick="setEditSchQuickPcs(4)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/50 text-slate-800 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 cursor-pointer shadow-2xs">4 sợi</button>
+          <button type="button" onclick="setEditSchQuickPcs('full')" id="btnEditSchQuickFull" class="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer shadow-2xs">🎯 Toàn bộ đơn</button>
+        </div>
+      </div>
+
+      <!-- Shift & Machine Re-assignment -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Máy cắt:</label>
+          <select id="selectEditSchMachine" onchange="updateEditSchTimePreview()" class="w-full px-2.5 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-blue-500 shadow-2xs">
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Ngày cắt:</label>
+          <select id="selectEditSchDay" class="w-full px-2.5 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-blue-500 shadow-2xs">
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Ca làm việc:</label>
+          <select id="selectEditSchShift" onchange="onEditSchPcsChange()" class="w-full px-2.5 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-blue-500 shadow-2xs">
+            <option value="Ca 1">Ca 1 (06:00 - 14:00)</option>
+            <option value="Ca 2">Ca 2 (14:00 - 22:00)</option>
+            <option value="Ca 3">Ca 3 (22:00 - 06:00)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Note Input -->
+      <div>
+        <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1 text-xs">Ghi chú điều độ:</label>
+        <input type="text" id="inputEditSchNote" placeholder="Ghi chú cắt (VD: Cắt theo Ca 3, gối đầu...)" 
+               class="w-full px-3 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-xs focus:outline-none focus:border-blue-500 shadow-2xs" />
+      </div>
+
+      <!-- Estimated Time Preview -->
+      <div id="editSchTimePreview" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-xs text-slate-700 dark:text-slate-300 flex items-center justify-between font-mono border border-slate-200/60 dark:border-slate-700/60">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800 gap-2">
+        <button type="button" onclick="deleteCurrentEditScheduleItem()" class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-xs font-bold rounded-xl border border-rose-200 dark:border-rose-800 cursor-pointer transition-all flex items-center gap-1">
+          <span>🗑️ Xóa khỏi lịch</span>
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeEditScheduleItemModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl cursor-pointer transition-all">
+            Hủy
+          </button>
+          <button type="button" onclick="confirmSaveEditScheduleItem()" class="px-4.5 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold rounded-xl shadow-md cursor-pointer transition-all flex items-center gap-1.5">
+            <span>💾 Lưu Điều Chỉnh</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: XẾP HÀNG LOẠT WO ĐÃ CHỌN VÀO CA CẮT -->
+  <div id="modalBatchSchedule" onclick="if(event.target === this) closeModal('modalBatchSchedule')" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-slate-200 dark:border-slate-800">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg font-bold border border-blue-200 dark:border-blue-800">
+            📅
+          </div>
+          <div>
+            <h3 class="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">Xếp Hàng Loạt Vào Ca Cắt</h3>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Xếp toàn bộ các WO đã chọn vào cùng 1 ca máy</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalBatchSchedule')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold cursor-pointer p-1">&times;</button>
+      </div>
+
+      <div class="p-3 bg-blue-50/70 dark:bg-blue-950/40 rounded-2xl border border-blue-100 dark:border-blue-900 text-xs text-blue-900 dark:text-blue-200 space-y-1">
+        <div class="font-bold flex items-center justify-between">
+          <span>Số lệnh WO đã chọn:</span>
+          <span id="batchSchCount" class="font-extrabold font-mono text-sm text-blue-700 dark:text-blue-300">0</span>
+        </div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-400 flex items-center justify-between">
+          <span>Tổng số mét cắt:</span>
+          <span id="batchSchTotalMeters" class="font-mono font-bold text-slate-800 dark:text-slate-200">0m</span>
+        </div>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">1. Chọn Máy Cắt *</label>
+          <select id="batchSchSelectMachine" class="w-full px-3 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-blue-500"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">2. Chọn Ngày Cắt *</label>
+            <select id="batchSchSelectDay" class="w-full px-3 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-blue-500"></select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">3. Chọn Ca Cắt *</label>
+            <select id="batchSchSelectShift" class="w-full px-3 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-blue-500">
+              <option value="Ca 1">Ca 1 (06h - 14h)</option>
+              <option value="Ca 2">Ca 2 (14h - 22h)</option>
+              <option value="Ca 3">Ca 3 (22h - 06h)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Ghi Chú</label>
+          <input type="text" id="batchSchInputNote" placeholder="Cắt gom lô WO nhỏ..." class="w-full px-3 py-2 border rounded-xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-blue-500" />
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <button type="button" onclick="closeModal('modalBatchSchedule')" class="px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold cursor-pointer">
+          Hủy
+        </button>
+        <button type="button" onclick="confirmBatchScheduleWOs()" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-xl shadow-md cursor-pointer transition-all flex items-center gap-1.5">
+          <span>➕ Xếp Ngay Vào Ca</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CHỌN WO HÀNG LOẠT TỪ PLAN CABLE CUTTING -->
+  <div id="modalImportF1" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full p-5 space-y-4 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">📥</div>
+          <div>
+            <h3 class="font-bold text-sm text-slate-800">Chọn Lệnh Cắt Từ Sheet Plan Cable Cutting</h3>
+            <p class="text-[11px] text-slate-500">Tích chọn các WO cần đưa vào kế hoạch cắt cáp</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalImportF1')" class="text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer">&times;</button>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 shrink-0 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+        <div class="flex items-center gap-2 flex-1 min-w-[220px]">
+          <input type="text" id="filterF1Search" placeholder="Tìm theo WO, Part Number, Khách hàng..." oninput="filterF1ImportTable()" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-blue-500 font-mono" />
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-xs font-semibold text-slate-600">Line:</label>
+          <select id="filterF1Line" onchange="filterF1ImportTable()" class="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold">
+            <option value="ALL">Tất cả Line</option>
+            <option value="F1">Line F1</option>
+            <option value="F3.1">Line F3.1</option>
+            <option value="F3.2">Line F3.2</option>
+            <option value="F2">Line F2</option>
+          </select>
+          <label class="text-xs font-semibold text-slate-600">Quy mô:</label>
+          <select id="filterF1Size" onchange="filterF1ImportTable()" class="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold">
+            <option value="ALL">Tất cả quy mô</option>
+            <option value="SMALL_50">WO Rất Nhỏ (≤ 50m)</option>
+            <option value="SMALL_100">WO Nhỏ (≤ 100m)</option>
+            <option value="SMALL_500">Tổng mét nhỏ (≤ 500m)</option>
+            <option value="LARGE">Đơn Lớn (> 500m)</option>
+          </select>
+          <button type="button" onclick="selectF1SmallWos(100)" class="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer shadow-2xs" title="Tự động chọn tất cả các lệnh WO nhỏ có quy cách ≤ 100m">
+            <span>⚡ Chọn Hết WO Nhỏ</span>
+          </button>
+          <button type="button" onclick="syncGoogleSheet()" class="px-2.5 py-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer">
+            <span>🔄 Làm mới Sheet</span>
+          </button>
+          <label class="px-2.5 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer" title="Tải file CSV từ máy tính">
+            <span>📂 Chọn CSV</span>
+            <input type="file" accept=".csv" class="hidden" onchange="importLocalCSV(this.files[0])" />
+          </label>
+        </div>
+      </div>
+      <div class="flex-1 overflow-y-auto border border-slate-200 rounded-xl custom-scroll min-h-[300px]">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-100 text-slate-700 font-bold sticky top-0 border-b border-slate-200 z-10">
+            <tr>
+              <th class="px-3 py-2.5 w-10 text-center"><input type="checkbox" id="checkAllF1" onchange="toggleSelectAllF1(this.checked)" class="rounded text-blue-600 cursor-pointer" /></th>
+              <th class="px-3 py-2.5">Mã WO</th>
+              <th class="px-3 py-2.5">Part Number</th>
+              <th class="px-3 py-2.5">Khách Hàng</th>
+              <th class="px-3 py-2.5">Mô Tả Sản Phẩm</th>
+              <th class="px-3 py-2.5 text-center">Line</th>
+              <th class="px-3 py-2.5">Mã Cáp (BOM)</th>
+              <th class="px-3 py-2.5 text-right">Định Mức (m/cái)</th>
+              <th class="px-3 py-2.5 text-right">SL (pcs)</th>
+              <th class="px-3 py-2.5 text-right">Tổng Cắt (m)</th>
+              <th class="px-3 py-2.5 text-center">Ngày Xuất</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyF1Import" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+      <div class="flex items-center justify-between pt-2 border-t border-slate-100 shrink-0">
+        <span class="text-xs text-slate-500 font-medium">Đã chọn: <b id="countSelectedF1" class="text-blue-700 font-bold">0</b> WO</span>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeModal('modalImportF1')" class="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Đóng</button>
+          <button type="button" onclick="importSelectedF1WOs()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5 cursor-pointer">➕ Thêm Vào Kế Hoạch Cắt Cáp</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL: SAO LƯU -->
+  <div id="modalBackup" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-bold text-sm text-slate-800">Sao Lưu &amp; Khôi Phục Dữ Liệu</h3>
+        <button type="button" onclick="closeModal('modalBackup')" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <div class="space-y-4 text-xs">
+        <div class="p-3 bg-slate-50 border rounded-xl space-y-2">
+          <p class="font-bold text-slate-800">1. Xuất file dự phòng (.json)</p>
+          <button type="button" onclick="downloadBackupJSON()" class="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg cursor-pointer">📥 Tải File JSON Dự Phòng</button>
+        </div>
+        <div class="p-3 bg-slate-50 border rounded-xl space-y-2">
+          <p class="font-bold text-slate-800">2. Khôi phục từ file (.json)</p>
+          <input type="file" id="fileRestoreInput" accept=".json" class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer" />
+        </div>
+        <!-- DANH SACH BACKUP TU DONG -->
+        <div class="border-t border-slate-100 dark:border-slate-800 pt-3 mt-1">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-700 dark:text-slate-300">&#x1F4BE; Backup T&#x1EF1; &#x110;&#x1ED9;ng G&#x1EA7;n &#x110;&#xE2;y</span>
+            <button type="button" onclick="performAutoBackup()" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-sky-300 border border-blue-200 dark:border-blue-800 cursor-pointer transition-colors">+ Backup Ngay</button>
+          </div>
+          <div id="autoBackupList" class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+            <div class="text-xs text-slate-400 italic text-center py-4">Ch&#x01B0;a c&#xF3; b&#x1EA3;n backup t&#x1EF1; &#x111;&#x1ED9;ng n&#xE0;o.</div>
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end pt-2">
+        <button type="button" onclick="closeModal('modalBackup')" class="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Đóng</button>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL: CÀI ĐẶT -->
+  <div id="modalSettings" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl max-w-lg w-full p-4 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto custom-scroll mobile-safe-bottom">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-bold text-sm text-slate-800">Cài Đặt Hệ Thống</h3>
+        <button type="button" onclick="closeModal('modalSettings')" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <div class="space-y-3.5 text-xs">
+        <!-- ĐỒNG BỘ CLOUD DATABASE FIREBASE FIRESTORE -->
+        <div class="p-3.5 bg-gradient-to-r from-amber-50/80 to-orange-50/60 rounded-2xl border border-amber-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-base">🔥</span>
+              <label class="font-bold text-slate-800">Đồng Bộ Đám Mây Firebase Firestore (Realtime)</label>
+            </div>
+            <input type="checkbox" id="checkFirebaseEnabled" onchange="toggleFirebaseConfigFields(this.checked)" class="rounded text-amber-600 cursor-pointer w-4 h-4" />
+          </div>
+          <p class="text-[11px] text-slate-500">Giúp dữ liệu lịch cắt, kho cáp và máy cắt tự động nhảy theo thời gian thực (Real-time) trên mọi máy tính và điện thoại trong xưởng.</p>
+          
+          <div id="firebaseConfigBox" class="space-y-2 pt-2 border-t border-amber-200/60">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-[10px] font-bold text-slate-700">Dán cấu hình Firebase (Snippet từ Firebase Console):</label>
+                <button type="button" onclick="parseFirebaseConfigPaste()" class="text-[10px] text-amber-700 font-bold hover:underline cursor-pointer">⚡ Tự động trích xuất</button>
+              </div>
+              <textarea id="inputFirebaseSnippet" rows="3" placeholder="Dán đoạn mã const firebaseConfig = { apiKey: '...', projectId: '...' } vào đây..." class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono text-[10px] bg-white focus:outline-none focus:border-amber-500"></textarea>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[10px] font-semibold text-slate-600 block mb-0.5">Project ID *</label>
+                <input type="text" id="inputFbProjectId" placeholder="web-cat-cap-123" class="w-full px-2.5 py-1.5 border rounded-lg text-xs font-mono bg-white focus:border-amber-500" />
+              </div>
+              <div>
+                <label class="text-[10px] font-semibold text-slate-600 block mb-0.5">API Key *</label>
+                <input type="text" id="inputFbApiKey" placeholder="AIzaSy..." class="w-full px-2.5 py-1.5 border rounded-lg text-xs font-mono bg-white focus:border-amber-500" />
+              </div>
+            </div>
+            <div class="pt-1 flex items-center justify-between">
+              <span id="fbTestStatus" class="text-[10px] font-medium text-slate-500">Chưa kết nối</span>
+              <button type="button" onclick="testAndPushFirestore()" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 shadow-xs">
+                <span>🚀 Kết Nối &amp; Đẩy Lên Mây</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CẤU HÌNH TỰ ĐỘNG ĐỒNG BỘ -->
+        <div class="p-3.5 bg-gradient-to-r from-blue-50/90 to-sky-50/70 dark:bg-slate-800/80 rounded-2xl border border-blue-200 dark:border-blue-800/80 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-base">🔄</span>
+              <div>
+                <label class="font-bold text-slate-800 dark:text-slate-100 text-xs">Tự Động Đồng Bộ</label>
+                <div class="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                  <span id="dotAutoSyncPulse" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span id="lblLastSheetSyncTime">Tự động</span>
+                </div>
+              </div>
+            </div>
+            <input type="checkbox" id="checkAutoSyncEnabled" onchange="toggleAutoSyncSettingsFields(this.checked)" class="rounded text-blue-600 cursor-pointer w-4 h-4" />
+          </div>
+          
+          <div id="autoSyncConfigBox" class="space-y-2.5 pt-2 border-t border-blue-200/60 dark:border-blue-800/60 transition-opacity">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="text-[10px] font-bold text-slate-700 dark:text-slate-300 block mb-1">Chu kỳ lặp lại:</label>
+                <select id="selectAutoSyncInterval" class="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-800 font-medium focus:outline-none focus:border-blue-500">
+                  <option value="0">Tắt</option>
+                  <option value="120">2 phút</option>
+                  <option value="300">5 phút</option>
+                  <option value="600">10 phút</option>
+                  <option value="60">1 phút</option>
+                  <option value="30">30 giây</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-slate-700 dark:text-slate-300 block mb-1">Khởi động trang:</label>
+                <label class="pt-1 flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" id="checkAutoSyncOnStartup" class="rounded text-blue-600 cursor-pointer w-4 h-4" />
+                  <span class="text-xs text-slate-700 dark:text-slate-300">Đồng bộ khi mở web</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Link Google Sheet Plan Cable Cutting (CSV URL)</label>
+          <input type="text" id="inputSettingSheetWO" class="w-full px-3 py-2 border rounded-lg font-mono text-[11px] focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Link Google Sheet Báo Cáo Tiến Độ Cắt (CSV URL)</label>
+          <input type="text" id="inputSettingSheetCutProgress" class="w-full px-3 py-2 border rounded-lg font-mono text-[11px] focus:outline-none focus:border-blue-500" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?gid=1656936658&output=csv" />
+          <p class="text-[10px] text-slate-400 mt-0.5">Tự động đồng bộ số lượng sợi và mét đã cắt thực tế theo các ca (tự động bỏ qua các WO chứa f, f-).</p>
+        </div>
+        <fieldset class="min-w-0 space-y-2 rounded-xl border border-slate-200 px-3 pb-3 pt-1.5 dark:border-slate-700">
+          <legend class="px-1 font-semibold text-slate-700 dark:text-slate-200">Đọc trực tiếp từ Google Sheets</legend>
+          <p id="hintSheetsOAuth" class="text-[11px] text-slate-600 dark:text-slate-400">Điền cả hai mục để đọc trực tiếp tiến độ cắt bằng quyền chỉ đọc của Google. Để trống cả hai để dùng CSV.</p>
+          <div>
+            <label for="inputSettingSheetsOAuthClientId" class="mb-1 block font-semibold text-slate-700 dark:text-slate-200">Client ID Google OAuth</label>
+            <input type="text" id="inputSettingSheetsOAuthClientId" aria-describedby="hintSheetsOAuth" autocomplete="off" spellcheck="false" class="w-full rounded-lg border px-3 py-2 font-mono text-[11px] placeholder:text-slate-500 focus:border-blue-500 focus:outline-none dark:placeholder:text-slate-400" placeholder="…apps.googleusercontent.com" />
+          </div>
+          <div>
+            <label for="inputSettingSheetCutProgressApi" class="mb-1 block font-semibold text-slate-700 dark:text-slate-200">Link tab Tiến độ cắt trong bảng gốc</label>
+            <input type="url" id="inputSettingSheetCutProgressApi" aria-describedby="hintSheetCutProgressApi" autocomplete="off" spellcheck="false" class="w-full rounded-lg border px-3 py-2 font-mono text-[11px] placeholder:text-slate-500 focus:border-blue-500 focus:outline-none dark:placeholder:text-slate-400" placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=…" />
+            <p id="hintSheetCutProgressApi" class="mt-1 text-[11px] text-slate-600 dark:text-slate-400">Mở tab Tiến độ cắt trong Google Sheets rồi sao chép địa chỉ có <code>gid</code> trên trình duyệt.</p>
+          </div>
+        </fieldset>
+        <!-- CẤU HÌNH TRỢ LÝ AI (PROXY CLOUDFLARE MIỄN PHÍ / GEMINI / GPT / OFFLINE) -->
+        <fieldset class="min-w-0 space-y-2.5 rounded-2xl border border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/40 dark:bg-indigo-950/20 px-3.5 pb-3.5 pt-2">
+          <legend class="px-1.5 font-bold text-indigo-800 dark:text-indigo-300">🤖 Trợ Lý Điều Độ AI (Gemini Free &amp; GPT Proxy)</legend>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="selectSettingAiEngine" class="mb-1 block font-semibold text-slate-700 dark:text-slate-200">Chọn Engine AI</label>
+              <select id="selectSettingAiEngine" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:border-indigo-500 focus:outline-none">
+                <option value="auto">Tự động (Ưu tiên Proxy → Gemini trực tiếp → Offline)</option>
+                <option value="gpt">AI qua Proxy bảo mật (Cloudflare Worker)</option>
+                <option value="gemini">Gemini 2.5 Flash (Key trực tiếp)</option>
+                <option value="offline">Chỉ chạy Offline Heuristic</option>
+              </select>
+            </div>
+            <div>
+              <label for="selectSettingGptModel" class="mb-1 block font-semibold text-slate-700 dark:text-slate-200">Model qua Proxy</label>
+              <select id="selectSettingGptModel" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-mono font-semibold text-slate-800 dark:text-slate-100 focus:border-indigo-500 focus:outline-none">
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Miễn phí - Siêu nhanh ✓)</option>
+                <option value="gemini-3.8-flash">gemini-3.8-flash (Miễn phí - Phân tích sâu)</option>
+                <option value="gpt-4o-mini">gpt-4o-mini (OpenAI - Tiết kiệm)</option>
+                <option value="gpt-4.1-mini">gpt-4.1-mini (OpenAI - Cân bằng)</option>
+                <option value="gpt-4o">gpt-4o (OpenAI - Phân tích sâu)</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label for="inputSettingGptProxyUrl" class="mb-1 block font-semibold text-slate-700 dark:text-slate-200">URL AI Proxy (Cloudflare Worker miễn phí)</label>
+            <input type="url" id="inputSettingGptProxyUrl" autocomplete="off" spellcheck="false" placeholder="https://gpt-cat-cap.ten-ban.workers.dev" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-mono text-[11px] focus:border-indigo-500 focus:outline-none" />
+            <div class="mt-1.5 flex items-center justify-between gap-2 flex-wrap">
+              <span id="gptProxyTestStatus" class="text-[10px] text-slate-500 dark:text-slate-400">API key (Gemini Free hoặc OpenAI) ẩn kín trên Cloudflare Worker, không lộ ở trình duyệt.</span>
+              <button type="button" onclick="testGptProxyConnection()" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer transition-colors shrink-0">🧪 Kiểm tra kết nối</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-indigo-200/60 dark:border-indigo-900/50">
+            <div>
+              <label for="inputSettingGptProxyToken" class="mb-1 block font-semibold text-slate-700 dark:text-slate-200">Proxy Token (Tùy chọn, chỉ lưu trên máy này)</label>
+              <input type="password" id="inputSettingGptProxyToken" autocomplete="off" placeholder="Để trống nếu không đặt token..." class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-mono text-[11px] focus:border-indigo-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="inputSettingGeminiKey" class="mb-1 block font-semibold text-slate-700 dark:text-slate-200">Gemini API Key (Tùy chọn, chỉ lưu trên máy này)</label>
+              <input type="password" id="inputSettingGeminiKey" autocomplete="off" placeholder="AIzaSy..." class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-mono text-[11px] focus:border-indigo-500 focus:outline-none" />
+            </div>
+          </div>
+        </fieldset>
+        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="font-bold text-slate-800">Bật Khóa Mã PIN Khi Mở Web</label>
+            <input type="checkbox" id="checkPinEnabled" class="rounded text-blue-600 cursor-pointer" />
+          </div>
+          <div id="pinConfigFields" class="space-y-1 pt-1 border-t border-slate-200">
+            <label class="text-slate-600 font-medium block">Mã PIN Truy Cập (4 - 8 số):</label>
+            <input type="text" id="inputSettingPinVal" placeholder="123456" maxlength="8" class="w-full px-3 py-1.5 border rounded-lg font-mono font-bold tracking-widest text-center focus:outline-none focus:border-blue-500" />
+          </div>
+        </div>
+        <!-- AUTO-BACKUP TU DONG -->
+        <div class="border-t border-slate-200 dark:border-slate-700 pt-4 mt-2">
+          <div class="text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
+            <span>&#x1F4BE;</span><span>Backup T&#x1EF1; &#x110;&#x1ED9;ng</span>
+          </div>
+          <div class="space-y-3">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" id="checkAutoBackupEnabled" class="rounded text-blue-600 cursor-pointer w-4 h-4"
+                     onchange="const b=document.getElementById('autoBackupConfigBox');b.classList.toggle('opacity-40',!this.checked);b.classList.toggle('pointer-events-none',!this.checked);" />
+              <div>
+                <div class="text-xs font-semibold text-slate-800 dark:text-slate-200">T&#x1EF1; &#x111;&#x1ED9;ng backup l&#x1ECB;ch c&#x1EAF;t</div>
+                <div class="text-[10px] text-slate-400 dark:text-slate-500">L&#x01B0;u v&#xE0;o b&#x1ED9; nh&#x1EDB; tr&#xEC;nh duy&#x1EC7;t, t&#x1ED1;i &#x111;a 5 b&#x1EA3;n g&#x1EA7;n nh&#x1EA5;t</div>
+              </div>
+            </label>
+            <div id="autoBackupConfigBox" class="ml-6 opacity-40 pointer-events-none space-y-2">
+              <label class="text-xs text-slate-600 dark:text-slate-400 font-medium">Chu k&#x1EF3; backup:</label>
+              <select id="selectAutoBackupInterval" class="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 p-2 cursor-pointer focus:outline-none focus:border-blue-500">
+                <option value="2">M&#x1ED7;i 2 gi&#x1EDD; (Gi&#xE1;m s&#xE1;t ch&#x1EB7;t)</option>
+                <option value="6">M&#x1ED7;i 6 gi&#x1EDD;</option>
+                <option value="12">M&#x1ED7;i 12 gi&#x1EDD;</option>
+                <option value="24">M&#x1ED7;i 24 gi&#x1EDD; (1 ng&#xE0;y)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeModal('modalSettings')" class="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
+        <button type="button" onclick="saveSettingsForm()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer">Lưu Cấu Hình</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="fixed bottom-5 right-5 z-[90] flex items-center gap-3 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl transition-all duration-300 transform translate-y-20 opacity-0 pointer-events-none">
+    <span id="toastIcon" class="text-lg">✓</span>
+    <span id="toastMessage" class="text-xs font-medium">Thông báo thành công</span>
+  </div>
+  <!-- JAVASCRIPT ENGINE -->
+
+  <!-- MODAL: SỰ CỐ MÁY CẮT HỎNG -->
+  <div id="modalIncidentMachine" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="p-1.5 rounded-lg bg-amber-100 text-amber-700 text-base">⚠️</span>
+          <div>
+            <h3 class="font-bold text-sm text-slate-800">Xử Lý Sự Cố Máy Cắt Dừng / Hỏng Hóc</h3>
+            <p class="text-[11px] text-slate-500">Tự động rà soát WO bị kẹt và san tải sang máy khác</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalIncidentMachine')" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Máy gặp sự cố:</label>
+            <select id="incMachineSelect" onchange="previewIncidentMachine()" class="w-full px-3 py-2 border rounded-xl font-medium focus:border-amber-500"></select>
+          </div>
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Ngày bị ảnh hưởng:</label>
+            <select id="incDaySelect" onchange="previewIncidentMachine()" class="w-full px-3 py-2 border rounded-xl font-medium focus:border-amber-500">
+              <option value="1">Thứ 2</option>
+              <option value="2">Thứ 3</option>
+              <option value="3">Thứ 4</option>
+              <option value="4">Thứ 5</option>
+              <option value="5">Thứ 6</option>
+            </select>
+          </div>
+        </div>
+        <!-- Impact Box -->
+        <div id="incMachineImpactBox" class="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 space-y-1.5"></div>
+        <!-- Strategy Selection -->
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <label class="font-bold text-slate-800 block">Phương án giải quyết đề xuất:</label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="incMachineStrategy" value="san_tai" checked onchange="previewIncidentMachine()" class="text-blue-600" />
+            <span class="text-slate-700 font-medium">San tải các WO sang máy khác trong cùng ngày (Nếu máy kia &lt; 15,000m)</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="incMachineStrategy" value="doi_ngay" onchange="previewIncidentMachine()" class="text-blue-600" />
+            <span class="text-slate-700 font-medium">Dời toàn bộ WO bị kẹt sang ca ngày hôm sau</span>
+          </label>
+        </div>
+        <!-- Preview Plan -->
+        <div id="incMachinePlanBox" class="p-3.5 rounded-xl bg-slate-900 text-slate-100 font-mono text-[11px] space-y-1"></div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeModal('modalIncidentMachine')" class="px-4 py-2 border rounded-xl text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
+        <button type="button" id="btnApplyIncMachine" onclick="applyIncidentMachine()" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5">
+          <span>⚡ Áp Dụng Dời Lịch Ngay</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SỰ CỐ THIẾU CÁP CUỘN -->
+  <div id="modalIncidentShortage" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="p-1.5 rounded-lg bg-blue-100 text-blue-700 text-base">✂️</span>
+          <div>
+            <h3 class="font-bold text-sm text-slate-800">Xử Lý Hao Hụt / Thiếu Cáp Cuộn</h3>
+            <p class="text-[11px] text-slate-500">Tìm cuộn đệm phù hợp trong kho và khấu trừ bù mét</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalIncidentShortage')" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Lệnh Cắt Cáp (WO) đang bị thiếu:</label>
+          <select id="incShortageWO" onchange="previewIncidentShortage()" class="w-full px-3 py-2 border rounded-xl font-medium focus:border-blue-500"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Mã Cáp cần bù:</label>
+            <input type="text" id="incShortageCableCode" readonly class="w-full px-3 py-2 bg-slate-100 border rounded-xl font-mono text-[11px] text-slate-600" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Số mét cáp thiếu (m):</label>
+            <input type="number" id="incShortageMeters" value="100" min="1" oninput="previewIncidentShortage()" class="w-full px-3 py-2 border rounded-xl font-mono font-bold text-blue-600 focus:border-blue-500" />
+          </div>
+        </div>
+        <!-- Match Drum Suggestion -->
+        <div id="incShortageResultBox" class="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 text-blue-900 space-y-1.5"></div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="checkAutoDeductDrum" checked class="text-blue-600 rounded" />
+            <span class="text-slate-700 font-medium">Tự động khấu trừ số mét này vào cuộn cáp trong Kho đệm</span>
+          </label>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeModal('modalIncidentShortage')" class="px-4 py-2 border rounded-xl text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
+        <button type="button" id="btnApplyIncShortage" onclick="applyIncidentShortage()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5">
+          <span>⚡ Xác Nhận Xuất Cáp Bù</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SỰ CỐ ĐƠN HÀNG GẤP RUSH ORDER -->
+  <div id="modalIncidentRush" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="p-1.5 rounded-lg bg-rose-100 text-rose-700 text-base">🔥</span>
+          <div>
+            <h3 class="font-bold text-sm text-slate-800">Chen Lịch Đơn Hàng Khẩn Cấp (Rush Order)</h3>
+            <p class="text-[11px] text-slate-500">Đưa WO lên ưu tiên hàng đầu và tự dời các WO sau</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalIncidentRush')" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Chọn WO cần cắt khẩn cấp:</label>
+          <select id="incRushWO" onchange="previewIncidentRush()" class="w-full px-3 py-2 border rounded-xl font-medium focus:border-rose-500"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Chen vào ngày:</label>
+            <select id="incRushDay" onchange="previewIncidentRush()" class="w-full px-3 py-2 border rounded-xl font-medium focus:border-rose-500">
+              <option value="1">Thứ 2 (Ca sớm nhất)</option>
+              <option value="2">Thứ 3</option>
+              <option value="3">Thứ 4</option>
+              <option value="4">Thứ 5</option>
+              <option value="5">Thứ 6</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Chọn Máy Cắt:</label>
+            <select id="incRushMachine" onchange="previewIncidentRush()" class="w-full px-3 py-2 border rounded-xl font-medium focus:border-rose-500"></select>
+          </div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="checkAutoCascade" checked onchange="previewIncidentRush()" class="text-rose-600 rounded" />
+            <span class="text-slate-700 font-medium">Tự động dời các WO không gấp phía sau sang ngày kế tiếp nếu quá tải 15,000m</span>
+          </label>
+        </div>
+        <!-- Preview Rush Plan -->
+        <div id="incRushPlanBox" class="p-3.5 rounded-xl bg-slate-900 text-slate-100 font-mono text-[11px] space-y-1.5"></div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeModal('modalIncidentRush')" class="px-4 py-2 border rounded-xl text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
+        <button type="button" id="btnApplyIncRush" onclick="applyIncidentRush()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5">
+          <span>⚡ Áp Dụng Chen Lịch Ngay</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- MODAL: THÊM / SỬA MÁY CẮT & CẤU HÌNH HIỆU SUẤT / QUY TẮC MẶT HÀNG -->
+  <div id="modalMachine" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="modalMachineTitle" class="font-bold text-sm text-slate-800">Thêm Máy Cắt Mới</h3>
+        <button type="button" onclick="closeModal('modalMachine')" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <input type="hidden" id="inputMachineId" value="" />
+      <div class="space-y-3.5 text-xs">
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Tên Máy Cắt *</label>
+          <input type="text" id="inputMachineName" placeholder="VD: Máy Cắt Cáp Tự Động 03, Bàn Cắt Tay F1..." class="w-full px-3 py-2 border rounded-xl font-medium focus:border-blue-500" />
+        </div>
+        <!-- THIẾT LẬP 3 CA CẮT CÁP (CA 1, CA 2, CA 3) -->
+        <div class="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/90 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+              <span>🕒 Thiết Lập 3 Ca Cắt Cáp (Giờ Làm Việc Mỗi Ca) *</span>
+            </label>
+            <span id="badgeTotalMachineHours" class="text-[11px] font-mono font-bold text-blue-700 bg-blue-100/90 border border-blue-200 px-2 py-0.5 rounded-full">Tổng: 24.0h/ngày (3 ca)</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs">
+              <div class="flex items-center justify-between mb-1">
+                <label class="font-bold text-slate-800 text-xs">Ca 1</label>
+                <span class="text-[10px] text-slate-400 font-mono">06h - 14h</span>
+              </div>
+              <div class="relative">
+                <input type="number" id="inputMachineShift1" value="8.0" min="0" max="12" step="0.5" oninput="updateMachineShiftsTotal()" class="w-full pr-6 pl-2.5 py-1.5 border rounded-lg font-mono font-bold text-blue-700 bg-white focus:border-blue-500 text-sm" />
+                <span class="absolute right-2 top-1.5 text-[11px] text-slate-400 font-medium">h</span>
+              </div>
+            </div>
+            <div class="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs">
+              <div class="flex items-center justify-between mb-1">
+                <label class="font-bold text-slate-800 text-xs">Ca 2</label>
+                <span class="text-[10px] text-slate-400 font-mono">14h - 22h</span>
+              </div>
+              <div class="relative">
+                <input type="number" id="inputMachineShift2" value="8.0" min="0" max="12" step="0.5" oninput="updateMachineShiftsTotal()" class="w-full pr-6 pl-2.5 py-1.5 border rounded-lg font-mono font-bold text-blue-700 bg-white focus:border-blue-500 text-sm" />
+                <span class="absolute right-2 top-1.5 text-[11px] text-slate-400 font-medium">h</span>
+              </div>
+            </div>
+            <div class="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs">
+              <div class="flex items-center justify-between mb-1">
+                <label class="font-bold text-slate-800 text-xs">Ca 3</label>
+                <span class="text-[10px] text-slate-400 font-mono">22h - 06h</span>
+              </div>
+              <div class="relative">
+                <input type="number" id="inputMachineShift3" value="8.0" min="0" max="12" step="0.5" oninput="updateMachineShiftsTotal()" class="w-full pr-6 pl-2.5 py-1.5 border rounded-lg font-mono font-bold text-blue-700 bg-white focus:border-blue-500 text-sm" />
+                <span class="absolute right-2 top-1.5 text-[11px] text-slate-400 font-medium">h</span>
+              </div>
+            </div>
+          </div>
+          <input type="hidden" id="inputMachineShiftHours" value="24.0" />
+          <div class="text-[10px] text-slate-500">
+            💡 Nhập <b class="text-slate-700">0</b> nếu máy không chạy ca đó. Tổng giờ 3 ca là công suất trần mỗi ngày của máy.
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Hiệu Suất Máy (%)</label>
+            <input type="number" id="inputMachineEfficiency" value="100" min="20" max="200" step="5" class="w-full px-3 py-2 border rounded-xl font-mono font-bold text-emerald-600 focus:border-blue-500" title="100% = Chuẩn SWH, 80% = Chậm hơn 20%, 110% = Nhanh hơn 10%" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-700 block mb-1">Trạng Thái</label>
+            <select id="inputMachineStatus" class="w-full px-3 py-2 border rounded-xl font-medium focus:border-blue-500">
+              <option value="running">Hoạt động bình thường</option>
+              <option value="maintenance">Bảo trì / Tạm dừng</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- QUY TẮC MẶT HÀNG MÁY CẮT ĐƯỢC (TỰ SẮP XẾP) -->
+        <div class="p-3.5 bg-blue-50/50 rounded-2xl border border-blue-200/70 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="font-bold text-slate-800 flex items-center gap-1.5">
+              <span>🎯 Quy Tắc Mặt Hàng Máy Cắt Được</span>
+            </label>
+            <span class="text-[10px] text-blue-700 font-semibold bg-blue-100 px-2 py-0.5 rounded-full">Bạn tự thiết lập</span>
+          </div>
+          <p class="text-[11px] text-slate-500">Chọn các loại cáp mà máy này được phép cắt. Khi kéo thả hoặc tự động chia lịch, hệ thống sẽ tuân thủ tuyệt đối quy tắc này.</p>
+          <div class="space-y-1.5 pt-1">
+            <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-800">
+              <input type="checkbox" id="checkMachineAllCables" onchange="toggleMachineAllCables(this.checked)" class="rounded text-blue-600" />
+              <span>Cho phép cắt TẤT CẢ các loại cáp (Không hạn chế)</span>
+            </label>
+            <div id="machineCableCheckboxes" class="grid grid-cols-2 gap-2 pt-1 pl-5"></div>
+          </div>
+          <div class="pt-2 border-t border-blue-100">
+            <label class="font-semibold text-slate-700 block mb-1">Quy tắc mã P/N đặc biệt (Tùy chọn):</label>
+            <input type="text" id="inputMachineCustomRule" placeholder="VD: Chỉ nhận P/N 942-97919*, ORACLE, hoặc để trống..." class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:border-blue-500 font-mono" />
+            <span class="text-[10px] text-slate-400">Có thể nhập từ khóa hoặc tiền tố Part Number mà máy ưu tiên (cách nhau dấu phẩy)</span>
+          </div>
+        </div>
+
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Ghi Chú Công Nghệ / Loại Cáp Ưu Tiên</label>
+          <input type="text" id="inputMachineNote" placeholder="VD: Chuyên cắt cáp Ribbon 288F, Cắt tự động tuốt đầu..." class="w-full px-3 py-2 border rounded-xl focus:border-blue-500" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeModal('modalMachine')" class="px-4 py-2 border rounded-xl text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
+        <button type="button" onclick="saveMachineForm()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer">Lưu Cấu Hình Máy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CÀI ĐẶT ĐỊNH MỨC NĂNG SUẤT THEO LOẠI CÁP & ĐỘ DÀI -->
+  <div id="modalCableRates" onclick="if(event.target === this) closeModal('modalCableRates')" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl max-w-3xl w-full p-5 sm:p-6 space-y-4 max-h-[92vh] flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center text-lg font-bold border border-amber-200/80 dark:border-amber-800/80 shadow-xs">
+            ⚙️
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="font-bold text-sm sm:text-base text-slate-800 dark:text-white">Định Mức Năng Suất Cắt (Theo Loại Cáp &amp; Độ Dài)</h3>
+              <span id="cableRatesBadgeCount" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">0 mã cáp</span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Công suất máy tính toán chuẩn xác dựa trên chu kỳ nhát cắt (giây/sợi) và tốc độ tời kéo mét (m/phút)</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalCableRates')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold cursor-pointer transition-colors">&times;</button>
+      </div>
+
+      <!-- Explanation Box -->
+      <div class="shrink-0 text-xs">
+        <p class="text-slate-600 dark:text-slate-300 bg-amber-50/80 dark:bg-amber-950/30 p-2.5 rounded-xl border border-amber-200/80 dark:border-amber-900/50 text-[11px] leading-relaxed">
+          💡 <b>Giải thích công thức chuẩn:</b> WO nhiều sợi ngắn sẽ mất nhiều chu kỳ cắt/bó sợi; WO sợi dài sẽ phụ thuộc vào tốc độ tời kéo mét của từng loại cáp. Bạn có thể tinh chỉnh các thông số dưới đây cho sát với thực tế xưởng.
+        </p>
+      </div>
+
+      <!-- Search & Filter Controls -->
+      <div class="shrink-0 flex items-center gap-2">
+        <div class="relative flex-1">
+          <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          </span>
+          <input type="text" id="inputSearchCableRate" oninput="filterCableRatesTable(this.value)" onkeydown="if(event.key === 'Escape') { event.preventDefault(); clearCableRatesSearch(); }" placeholder="Lọc nhanh theo mã cáp hoặc quy cách (VD: 33-2130, RIB, 12F, OM4)..." class="w-full pl-9 pr-9 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" />
+          <button type="button" id="btnClearSearchCableRate" onclick="clearCableRatesSearch()" class="hidden absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer text-base font-bold">&times;</button>
+        </div>
+      </div>
+
+      <!-- Table Container with scrolling -->
+      <div class="flex-1 min-h-0 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-2xl custom-scroll">
+        <table class="w-full text-left text-xs">
+          <thead class="sticky top-0 bg-slate-50 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 z-10">
+            <tr>
+              <th class="p-3">Mã Cáp &amp; Quy Cách</th>
+              <th class="p-3 w-36 text-center">Chu Kỳ Cắt (giây/sợi)</th>
+              <th class="p-3 w-36 text-center">Tốc Độ Kéo (m/phút)</th>
+              <th class="p-3 w-32 text-center">Thời Gian Setup (phút)</th>
+            </tr>
+          </thead>
+          <tbody id="cableRatesTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-800 dark:text-slate-200"></tbody>
+        </table>
+        <!-- Empty State Row / Container if no result -->
+        <div id="cableRatesEmptyState" class="hidden py-10 text-center text-slate-400 dark:text-slate-500 text-xs">
+          🔍 Không tìm thấy mã cáp nào khớp với từ khóa tìm kiếm.
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 shrink-0">
+        <div class="text-[11px] text-slate-500 dark:text-slate-400">
+          * Các thay đổi được lưu tự động cho mọi kế hoạch cắt
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeModal('modalCableRates')" class="px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer transition-colors">Đóng</button>
+          <button type="button" onclick="saveCableRatesForm()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer transition-colors">Lưu Định Mức &amp; Tính Lại Lịch</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- MODAL: QUẢN LÝ ĐỊNH MỨC BOM & ĐỒNG BỘ FIRESTORE (bom_catalog) -->
+  <div id="modalBomManager" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full p-5 space-y-4 max-h-[92vh] flex flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-lg">📐</div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="font-bold text-sm text-slate-900">Bảng Định Mức Cáp BOM (Bill of Materials)</h3>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"><span id="bomModalTotalCount">1,114</span> Mã P/N</span>
+            </div>
+            <p id="bomFirestoreStatus" class="text-[11px] text-slate-500">Lưu trữ độc lập tại Firestore Document: <code class="bg-slate-100 px-1 rounded text-blue-700">cutting_workshop/bom_catalog</code> (Tự động đổi <code class="font-mono">ft &rarr; m</code>)</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 cursor-pointer transition-colors">
+            <span>📂 Nạp File BOM (.xlsx / .csv)</span>
+            <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importBomExcelOrCsv(this.files[0]); this.value='';" />
+          </label>
+          <button type="button" onclick="syncBomToFirestoreCloud()" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-bold cursor-pointer">
+            🔥 Đẩy BOM Lên Mây
+          </button>
+          <button type="button" onclick="closeModal('modalBomManager')" class="text-slate-400 hover:text-slate-600 text-xl font-bold px-1 cursor-pointer">&times;</button>
+        </div>
+      </div>
+
+      <!-- Thanh thêm / sửa nhanh 1 mã P/N vào BOM -->
+      <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 shrink-0 space-y-2">
+        <div class="text-[11px] font-bold text-slate-700 flex items-center justify-between">
+          <span>➕ Thêm / Cập Nhật Nhanh Định Mức P/N Vào BOM:</span>
+          <span class="text-[10px] text-slate-500 font-normal">Nếu chọn đơn vị <b>ft (Feet)</b>, hệ thống tự nhân <code class="font-mono">0.3048</code> ra số mét chuẩn</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
+          <input type="text" id="inputBomEditPN" placeholder="P/N (VD: 942-96120-F0184)" class="sm:col-span-1 px-2.5 py-1.5 bg-white border rounded-lg font-mono font-semibold focus:border-blue-500" />
+          <input type="text" id="inputBomEditCable" placeholder="Mã cáp (VD: 33-2150-16)" class="sm:col-span-1 px-2.5 py-1.5 bg-white border rounded-lg font-mono focus:border-blue-500" />
+          <input type="text" id="inputBomEditName" placeholder="Tên quy cách cáp (Item Name)" class="sm:col-span-2 px-2.5 py-1.5 bg-white border rounded-lg focus:border-blue-500" />
+          <div class="flex gap-1 sm:col-span-1">
+            <input type="number" step="0.0001" id="inputBomEditQty" placeholder="Định mức" class="w-2/3 px-2 py-1.5 bg-white border rounded-lg font-mono font-bold text-blue-700" />
+            <select id="inputBomEditUom" class="w-1/3 px-1 py-1.5 bg-white border rounded-lg font-semibold text-slate-700">
+              <option value="mt">mt</option>
+              <option value="ft">ft</option>
+            </select>
+          </div>
+          <button type="button" onclick="saveManualBomItem()" class="sm:col-span-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-xs cursor-pointer">
+            💾 Lưu Mã BOM
+          </button>
+        </div>
+      </div>
+
+      <!-- Thanh tìm kiếm BOM -->
+      <div class="flex items-center justify-between gap-2 shrink-0">
+        <input type="text" id="inputSearchBomModal" placeholder="🔍 Gõ tìm kiếm theo P/N thành phẩm (VD: 942-97919), Mã cáp thô (VD: 33-2126-16) hoặc Tên cáp..." oninput="renderBomTable()" class="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:border-blue-500 shadow-2xs" />
+      </div>
+
+      <!-- Bảng danh sách BOM -->
+      <div class="flex-1 overflow-y-auto border border-slate-200 rounded-xl custom-scroll min-h-[260px]">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-100 text-slate-700 font-bold sticky top-0 border-b border-slate-200 z-10">
+            <tr>
+              <th class="px-3 py-2.5">P/N Thành Phẩm</th>
+              <th class="px-3 py-2.5">Mã Cáp Thô (item no)</th>
+              <th class="px-3 py-2.5">Tên Cáp Thô (Item Name)</th>
+              <th class="px-3 py-2.5 text-right">Định Mức Gốc</th>
+              <th class="px-3 py-2.5 text-right">Số Mét Chuẩn (m/cái)</th>
+              <th class="px-3 py-2.5 text-right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="bomTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-slate-100 shrink-0">
+        <button type="button" onclick="recalculateAllWOsWithBom()" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold cursor-pointer">
+          ⚡ Cập Nhật Lại Số Mét Tất Cả WO Hiện Tại Theo BOM
+        </button>
+        <button type="button" onclick="closeModal('modalBomManager')" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: XEM TRƯỚC VÀ XÁC NHẬN IMPORT BOM (5 BƯỚC) -->
+  <div id="modalBomPreview" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-6xl w-full p-5 space-y-4 max-h-[94vh] flex flex-col">
+      <!-- Header -->
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xl shadow-xs">📊</div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="font-bold text-sm text-slate-900">Xem Trước Dữ Liệu BOM &amp; Chuẩn Hóa Đơn Vị (FT &rarr; M)</h3>
+              <span id="bomPreviewFileBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-50 text-blue-800 border border-blue-200">BOM.xlsx</span>
+            </div>
+            <p class="text-[11px] text-slate-500">Đối soát kỹ dữ liệu trước khi ghi vào Firestore Cloud và tự động áp số mét cho toàn bộ WOs.</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalBomPreview')" class="text-slate-400 hover:text-slate-600 text-2xl font-bold px-1 cursor-pointer">&times;</button>
+      </div>
+
+      <!-- 5-Step Progress Indicator -->
+      <div class="shrink-0 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+        <div class="grid grid-cols-5 text-center text-[10px] font-semibold gap-1">
+          <div class="p-1.5 rounded bg-white shadow-2xs text-emerald-700 border border-emerald-200 flex items-center justify-center gap-1">
+            <span>✓</span><span>1. Chọn File</span>
+          </div>
+          <div class="p-1.5 rounded bg-white shadow-2xs text-emerald-700 border border-emerald-200 flex items-center justify-center gap-1">
+            <span>✓</span><span>2. Đọc Sheet</span>
+          </div>
+          <div class="p-1.5 rounded bg-white shadow-2xs text-emerald-700 border border-emerald-200 flex items-center justify-center gap-1">
+            <span>✓</span><span>3. Chuẩn Hóa FT&rarr;M</span>
+          </div>
+          <div class="p-1.5 rounded bg-blue-600 text-white shadow-xs flex items-center justify-center gap-1 font-bold animate-pulse">
+            <span>●</span><span>4. Xem Trước</span>
+          </div>
+          <div class="p-1.5 rounded bg-slate-100 text-slate-400 flex items-center justify-center gap-1">
+            <span>○</span><span>5. Ghi Firestore</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary KPI Metric Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 shrink-0 text-xs">
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-[10px] text-slate-500 font-medium">Tổng dòng file</div>
+          <div id="bomPreviewStatTotal" class="text-base font-extrabold text-slate-800 font-mono mt-0.5">0</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+          <div class="text-[10px] text-emerald-700 font-medium">Mã P/N hợp lệ</div>
+          <div id="bomPreviewStatValid" class="text-base font-extrabold text-emerald-800 font-mono mt-0.5">0</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+          <div class="text-[10px] text-amber-700 font-medium">Quy đổi FT &rarr; Mét</div>
+          <div id="bomPreviewStatFt" class="text-base font-extrabold text-amber-800 font-mono mt-0.5">0</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-purple-50 border border-purple-200">
+          <div class="text-[10px] text-purple-700 font-medium">Dòng trùng lặp gộp</div>
+          <div id="bomPreviewStatDup" class="text-base font-extrabold text-purple-800 font-mono mt-0.5">0</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
+          <div class="text-[10px] text-rose-700 font-medium">Dòng lỗi / Bỏ qua</div>
+          <div id="bomPreviewStatErr" class="text-base font-extrabold text-rose-800 font-mono mt-0.5">0</div>
+        </div>
+      </div>
+
+      <!-- Search & Filter Controls -->
+      <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+          <button type="button" onclick="setBomPreviewFilter('ALL')" id="btnFilterBomALL" class="px-2.5 py-1 rounded-lg bg-white shadow-2xs text-blue-700 font-bold cursor-pointer">Tất Cả</button>
+          <button type="button" onclick="setBomPreviewFilter('FT')" id="btnFilterBomFT" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer">Chỉ FT &rarr; M</button>
+          <button type="button" onclick="setBomPreviewFilter('DUP')" id="btnFilterBomDUP" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer">Trùng Lặp</button>
+          <button type="button" onclick="setBomPreviewFilter('ERR')" id="btnFilterBomERR" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer">Lỗi / Thiếu</button>
+        </div>
+        <div class="flex-1 min-w-[200px]">
+          <input type="text" id="inputSearchBomPreview" placeholder="🔍 Lọc nhanh theo P/N, mã cáp, mô tả trong bảng xem trước..." oninput="renderBomPreviewTable()" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:border-blue-500 shadow-2xs" />
+        </div>
+      </div>
+
+      <!-- Preview Table -->
+      <div class="flex-1 overflow-y-auto border border-slate-200 rounded-xl custom-scroll min-h-[260px]">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-100 text-slate-700 font-bold sticky top-0 border-b border-slate-200 z-10">
+            <tr>
+              <th class="px-3 py-2 text-center w-12">#</th>
+              <th class="px-3 py-2">Part Number (P/N)</th>
+              <th class="px-3 py-2">Component (Item No)</th>
+              <th class="px-3 py-2">Item Name / Quy Cách</th>
+              <th class="px-3 py-2 text-right">Định Mức Gốc</th>
+              <th class="px-3 py-2 text-right">Chiều Dài Chuẩn (Mét)</th>
+              <th class="px-3 py-2 text-center">Trạng Thái Chuẩn Hóa</th>
+            </tr>
+          </thead>
+          <tbody id="bomPreviewTableBody" class="divide-y divide-slate-100 font-sans">
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Modal Footer CTA -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 shrink-0">
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeModal('modalBomPreview')" class="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer">
+            ✕ Hủy / Chọn Lại File
+          </button>
+          <span class="text-[11px] text-slate-500 hidden sm:inline">Dữ liệu chỉ được lưu vào hệ thống khi bạn bấm xác nhận bên phải.</span>
+        </div>
+        <button type="button" id="btnConfirmImportBom" onclick="confirmImportBomToFirestore()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer flex items-center gap-2 transition-all">
+          <span>🚀 Xác Nhận Import Vào Firebase &amp; Cập Nhật Đơn Hàng</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL XÁC NHẬN CHUYÊN NGHIỆP THAY THẾ WINDOW.CONFIRM NATIVE -->
+  <div id="modalConfirmDialog" onclick="if(event.target === this) closeConfirmModal(false)" class="hidden fixed inset-0 z-[9999] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4 transition-opacity duration-200" role="dialog" aria-modal="true">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl max-w-md w-full p-6 space-y-4 transform transition-all duration-200 scale-95 opacity-0" id="modalConfirmCard">
+      <!-- Icon + Tiêu đề -->
+      <div class="flex items-start gap-3.5">
+        <div id="confirmModalIconBox" class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-xl font-bold border transition-colors bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-800/80 shadow-xs">
+          <span id="confirmModalIcon">🗑️</span>
+        </div>
+        <div class="flex-1 min-w-0 pt-0.5">
+          <h3 id="confirmModalTitle" class="text-base font-bold text-slate-900 dark:text-white truncate">Xác Nhận Hành Động</h3>
+          <p id="confirmModalSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">Bạn có chắc chắn muốn thực hiện thao tác này?</p>
+        </div>
+        <button type="button" onclick="closeConfirmModal(false)" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg text-lg leading-none cursor-pointer" title="Đóng (Esc)">&times;</button>
+      </div>
+
+      <!-- Thẻ Chi Tiết Đối Tượng (Preview Box) -->
+      <div id="confirmModalDetailBox" class="space-y-2">
+        <!-- Inject động -->
+      </div>
+
+      <!-- Nút Hành Động -->
+      <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <button type="button" id="confirmModalBtnCancel" onclick="closeConfirmModal(false)" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer">
+          Hủy bỏ (Esc)
+        </button>
+        <button type="button" id="confirmModalBtnConfirm" onclick="closeConfirmModal(true)" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 active:scale-95 shadow-md shadow-rose-600/20 transition-all cursor-pointer flex items-center gap-1.5">
+          <span id="confirmModalBtnConfirmText">Xác nhận xóa</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ĐĂNG NHẬP (USER / PASSWORD KHÔNG CẦN EMAIL) -->
+  <div id="modalLogin" onclick="if(event.target === this && typeof AppState !== 'undefined' && AppState.currentUser) closeModal('modalLogin')" class="hidden fixed inset-0 z-[70] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-sm w-full p-6 space-y-4 border border-slate-200 dark:border-slate-800 transform transition-all">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="flex items-center gap-2.5">
+          <span class="p-2 rounded-2xl bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 text-lg font-bold border border-blue-100 dark:border-blue-900">🔐</span>
+          <div>
+            <h3 class="font-extrabold text-sm text-slate-900 dark:text-white">Đăng Nhập Hệ Thống</h3>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Đăng nhập để xem kế hoạch cắt cáp</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalLogin')" class="auth-modal-close text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold p-1 cursor-pointer">&times;</button>
+      </div>
+
+      <div id="loginErrorMessage" class="hidden text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 p-2.5 rounded-xl border border-rose-200 dark:border-rose-800 font-medium"></div>
+
+      <form onsubmit="submitLoginForm(event)" class="space-y-3.5 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Tài khoản (Tên đăng nhập):</label>
+          <div class="relative">
+            <span class="absolute left-3 top-2.5 text-slate-400">👤</span>
+            <input type="text" id="inputLoginUsername" autocomplete="username" placeholder="Ví dụ: admin hoặc congnhan" class="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-blue-500 shadow-2xs" required />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Mật khẩu:</label>
+          <div class="relative">
+            <span class="absolute left-3 top-2.5 text-slate-400">🔑</span>
+            <input type="password" id="inputLoginPassword" autocomplete="current-password" placeholder="Mật khẩu của bạn" class="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-blue-500 shadow-2xs" required />
+          </div>
+        </div>
+
+        <!-- Tùy chọn đổi mật khẩu & liên hệ Admin -->
+        <div class="pt-1 flex items-center justify-between text-[11px]">
+          <button type="button" onclick="openChangePasswordModal();" class="text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer flex items-center gap-1">
+            <span>🔑 Đổi mật khẩu tài khoản</span>
+          </button>
+          <span class="text-slate-400 dark:text-slate-500">hoặc liên hệ Admin</span>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+          <button type="button" onclick="closeModal('modalLogin')" class="auth-modal-close px-4 py-2 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer font-semibold">
+            Đóng
+          </button>
+          <button type="submit" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-xl shadow-md cursor-pointer transition-all flex items-center gap-1.5">
+            <span>Đăng Nhập</span>
+            <span>&rarr;</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL ĐỔI MẬT KHẨU (CHO CẢ OPERATOR VÀ ADMIN) -->
+  <div id="modalChangePassword" onclick="if(event.target === this) closeModal('modalChangePassword')" class="hidden fixed inset-0 z-[80] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-sm w-full p-6 space-y-4 border border-slate-200 dark:border-slate-800 transform transition-all">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="flex items-center gap-2.5">
+          <span class="p-2 rounded-2xl bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 text-lg font-bold border border-amber-100 dark:border-amber-900">🔑</span>
+          <div>
+            <h3 class="font-extrabold text-sm text-slate-900 dark:text-white">Đổi Mật Khẩu</h3>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <span id="badgeChangePassMode" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">Tài khoản</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalChangePassword')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold p-1 cursor-pointer">&times;</button>
+      </div>
+
+      <div id="changePassErrorMessage" class="hidden text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 p-2.5 rounded-xl border border-rose-200 dark:border-rose-800 font-medium"></div>
+
+      <form onsubmit="submitChangePasswordForm(event)" class="space-y-3.5 text-xs">
+        <!-- Khung hiển thị tài khoản khi đã xác định (Readonly) -->
+        <div id="boxChangePassUserReadonly">
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Tài khoản đổi mật khẩu:</label>
+          <div class="px-3 py-2 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-mono font-bold flex items-center justify-between">
+            <span id="textChangePassUser">-</span>
+            <span class="text-slate-400 text-xs">🔒</span>
+          </div>
+        </div>
+
+        <!-- Khung nhập tài khoản khi chưa đăng nhập (Editable) -->
+        <div id="boxChangePassUserEditable" class="hidden">
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Tên tài khoản (Username):</label>
+          <div class="relative">
+            <span class="absolute left-3 top-2.5 text-slate-400">👤</span>
+            <input type="text" id="inputChangePassUsername" placeholder="vd: operator hoặc admin" class="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-blue-500 shadow-2xs" />
+          </div>
+        </div>
+
+        <!-- Mật khẩu hiện tại (Chỉ bắt buộc với người dùng tự đổi) -->
+        <div id="boxChangePassCurrent">
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Mật khẩu hiện tại:</label>
+          <div class="relative">
+            <span class="absolute left-3 top-2.5 text-slate-400">🔒</span>
+            <input type="password" id="inputChangePassCurrent" placeholder="Nhập mật khẩu đang dùng" class="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-blue-500 shadow-2xs" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Mật khẩu mới:</label>
+          <div class="relative">
+            <span class="absolute left-3 top-2.5 text-slate-400">✨</span>
+            <input type="password" id="inputChangePassNew" placeholder="Tối thiểu 3 ký tự" class="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-blue-500 shadow-2xs" required />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Xác nhận mật khẩu mới:</label>
+          <div class="relative">
+            <span class="absolute left-3 top-2.5 text-slate-400">✅</span>
+            <input type="password" id="inputChangePassConfirm" placeholder="Nhập lại mật khẩu mới" class="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-blue-500 shadow-2xs" required />
+          </div>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+          <button type="button" onclick="closeModal('modalChangePassword')" class="px-4 py-2 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer font-semibold">
+            Hủy
+          </button>
+          <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold rounded-xl shadow-md cursor-pointer transition-all flex items-center gap-1.5">
+            <span>💾 Lưu Mật Khẩu</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL QUẢN LÝ TÀI KHOẢN (ACCOUNT MANAGER) -->
+  <div id="modalAccountManager" onclick="if(event.target === this) closeModal('modalAccountManager')" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-3xl w-full p-6 space-y-4 border border-slate-200 dark:border-slate-800 max-h-[90vh] flex flex-col transform transition-all">
+      <!-- Header -->
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
+        <div class="flex items-center gap-3">
+          <span class="p-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 text-xl font-bold border border-indigo-100 dark:border-indigo-900">👥</span>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="font-extrabold text-base text-slate-900 dark:text-white">Trình Quản Lý Tài Khoản & Phân Quyền</h3>
+              <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"><span id="accountManagerCount">2</span> tài khoản</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Quản lý tài khoản đăng nhập nội bộ, phân quyền Admin / Operator, đổi mật khẩu & khóa tài khoản</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('modalAccountManager')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold p-1 cursor-pointer">&times;</button>
+      </div>
+
+      <!-- Action bar -->
+      <div class="flex items-center justify-between gap-3 shrink-0">
+        <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">
+          Dữ liệu tài khoản được đồng bộ thời gian thực (Real-time) trên Cloud Firestore.
+        </div>
+        <button type="button" onclick="toggleAddAccountBox()" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-xs transition-all cursor-pointer flex items-center gap-1.5">
+          <span>+ Thêm Tài Khoản Mới</span>
+        </button>
+      </div>
+
+      <!-- Khung tạo tài khoản mới (collapsible) -->
+      <div id="boxAddAccountForm" class="hidden bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-blue-200 dark:border-blue-900 space-y-3 shrink-0">
+        <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-700">
+          <span class="font-bold text-xs text-blue-700 dark:text-blue-400 flex items-center gap-1">➕ Nhập Thông Tin Tài Khoản Mới</span>
+          <button type="button" onclick="toggleAddAccountBox()" class="text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer">&times; Thu gọn</button>
+        </div>
+
+        <div id="newAccErrorMessage" class="hidden text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 p-2 rounded-lg border border-rose-200 dark:border-rose-800 font-medium"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+          <div>
+            <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Tên đăng nhập (Username):</label>
+            <input type="text" id="inputNewAccUsername" placeholder="vd: to1, tuan, congnhan2" class="w-full px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono focus:outline-none focus:border-blue-500" />
+            <span class="text-[10px] text-slate-400">Không dấu, không cách</span>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Tên hiển thị (Họ tên / Tổ):</label>
+            <input type="text" id="inputNewAccName" placeholder="vd: Nguyễn Văn Tuấn - Tổ 1" class="w-full px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-blue-500" />
+            <span class="text-[10px] text-slate-400">Tên người dùng nhìn thấy</span>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Mật khẩu khởi tạo:</label>
+            <input type="text" id="inputNewAccPassword" placeholder="vd: 123456" class="w-full px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono focus:outline-none focus:border-blue-500" />
+            <span class="text-[10px] text-slate-400">Có thể đổi lại sau</span>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Phân quyền vai trò:</label>
+            <select id="selectNewAccRole" class="w-full px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-blue-500">
+              <option value="worker">👷 Operator (Chỉ Xem Lịch)</option>
+              <option value="admin">👑 Admin (Toàn Quyền)</option>
+            </select>
+            <span class="text-[10px] text-slate-400">Quyền truy cập</span>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+          <button type="button" onclick="toggleAddAccountBox()" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 cursor-pointer">Hủy</button>
+          <button type="button" onclick="submitCreateAccount()" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-xs cursor-pointer flex items-center gap-1">
+            <span>💾 Lưu & Tạo Tài Khoản</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Danh sách bảng tài khoản -->
+      <div class="flex-1 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-2xl custom-scroll min-h-[220px]">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 font-bold sticky top-0 border-b border-slate-200 dark:border-slate-800 z-10">
+            <tr>
+              <th class="px-3.5 py-2.5 text-center w-12">#</th>
+              <th class="px-3.5 py-2.5">Tài Khoản (Username)</th>
+              <th class="px-3.5 py-2.5">Tên Hiển Thị</th>
+              <th class="px-3.5 py-2.5">Phân Quyền</th>
+              <th class="px-3.5 py-2.5">Trạng Thái</th>
+              <th class="px-3.5 py-2.5">Ngày Tạo</th>
+              <th class="px-3.5 py-2.5 text-right w-44">Thao Tác</th>
+            </tr>
+          </thead>
+          <tbody id="accountListTableBody" class="divide-y divide-slate-100 dark:divide-slate-800 font-sans">
+            <!-- Render động bằng JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Footer -->
+      <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 shrink-0">
+        <span class="text-[11px] text-slate-500 dark:text-slate-400">💡 <b>Mẹo:</b> Tài khoản <i>Operator</i> sẽ không thể kéo thả lịch xếp ca, không thể sửa/xóa máy hoặc xóa lệnh cắt.</span>
+        <button type="button" onclick="closeModal('modalAccountManager')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold cursor-pointer">
+          Đóng
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- APPLICATION JAVASCRIPT MODULES -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="js/workshop-sync.js?v=20261201_3"></script>
+  <script src="js/state.js?v=20261207_4"></script>
+  <script src="js/auth.js?v=20261217_1"></script>
+  <script src="js/google-sheets-api.js?v=20261201_1"></script>
+  <script src="js/sync-sheets.js?v=20261207_4"></script>
+  <script src="js/stock-bom.js?v=20261207_2"></script>
+  <script src="js/schedule.js?v=20261217_1"></script>
+  <script src="js/ai-agent.js?v=20261207_4"></script>
+  <script src="js/app.js?v=20261217_1"></script>
+</body>
+</html>
