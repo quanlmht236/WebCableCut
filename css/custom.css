@@ -116,9 +116,9 @@
       left: 0;
       width: 1px;
       border-radius: 0.75rem;
-      background: rgba(239, 246, 255, 0.92);
-      border: 1px solid rgba(191, 219, 254, 0.75);
-      box-shadow: 0 1px 2px rgba(37, 99, 235, 0.06);
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 2px 10px rgba(37, 99, 235, 0.14), inset 0 1px 0 #ffffff;
       transform-origin: left center;
       opacity: 0;
       z-index: 0;
@@ -128,9 +128,9 @@
                   opacity 150ms ease;
     }
     html.dark .nav-tab-pill {
-      background: rgba(30, 58, 138, 0.32);
-      border-color: rgba(56, 189, 248, 0.25);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.1) 100%);
+      border-color: rgba(255, 255, 255, 0.38);
+      box-shadow: 0 4px 16px rgba(34, 211, 238, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.55);
     }
     .nav-tab-ink {
       position: absolute;
@@ -149,8 +149,8 @@
                   opacity 150ms ease;
     }
     html.dark .nav-tab-ink {
-      background: linear-gradient(90deg, #38bdf8, #60a5fa);
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+      background: linear-gradient(90deg, #22d3ee, #3b82f6, #a855f7);
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.6);
     }
     .nav-tab-pill.no-anim,
     .nav-tab-ink.no-anim {
@@ -288,34 +288,170 @@
       100% { transform: scale(1) rotate(360deg); opacity: 1; }
     }
 
-    /* CYBER SCADA DARK COCKPIT STYLES (v5.0 Impeccable Smooth) */
+    /* ==========================================================================
+       LIQUID GLASS THEME SYSTEM
+       - Ca Ngày (Light): Arctic Lab
+       - Ca Đêm  (Dark):  Fiber Optic Aura
+       ========================================================================== */
+
+    /* Ambient fixed backdrop layer (GPU-friendly, no background-attachment jank) */
+    body {
+      position: relative;
+      z-index: 0;
+      background: linear-gradient(135deg, #edf3fc 0%, #e4ecfa 45%, #f2efff 100%) !important;
+      color: #0f172a;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(620px circle at 6% 4%, rgba(56, 189, 248, 0.28), transparent 62%),
+        radial-gradient(560px circle at 94% 92%, rgba(139, 92, 246, 0.22), transparent 62%),
+        radial-gradient(460px circle at 52% 46%, rgba(251, 191, 36, 0.14), transparent 65%);
+    }
+
+    /* --- CA NGÀY: ARCTIC LAB --- */
+    html:not(.dark) header,
+    html:not(.dark) nav {
+      background: rgba(255, 255, 255, 0.64) !important;
+      backdrop-filter: blur(22px) saturate(190%);
+      -webkit-backdrop-filter: blur(22px) saturate(190%);
+      border-color: rgba(255, 255, 255, 0.85) !important;
+      box-shadow: 0 4px 24px rgba(30, 58, 138, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    }
+    html:not(.dark) nav {
+      background: rgba(255, 255, 255, 0.56) !important;
+      box-shadow: 0 6px 20px rgba(30, 58, 138, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+    html:not(.dark) main .bg-white:not(.schedule-wo-card):not(button):not(input):not(select):not(textarea) {
+      background: rgba(255, 255, 255, 0.68) !important;
+      backdrop-filter: blur(18px) saturate(170%);
+      -webkit-backdrop-filter: blur(18px) saturate(170%);
+      border-color: rgba(255, 255, 255, 0.84) !important;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.055), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+    html:not(.dark) [id^="machine-card-"] {
+      background: rgba(255, 255, 255, 0.58) !important;
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border-color: rgba(255, 255, 255, 0.88) !important;
+      box-shadow: 0 8px 28px rgba(30, 58, 138, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    }
+    html:not(.dark) .zone-shift1 {
+      background: rgba(255, 251, 235, 0.72) !important;
+      border-color: rgba(251, 191, 36, 0.42) !important;
+    }
+    html:not(.dark) .zone-shift2 {
+      background: rgba(239, 246, 255, 0.74) !important;
+      border-color: rgba(96, 165, 250, 0.42) !important;
+    }
+    html:not(.dark) .zone-shift3 {
+      background: rgba(250, 245, 255, 0.74) !important;
+      border-color: rgba(167, 139, 250, 0.42) !important;
+    }
+    html:not(.dark) .schedule-wo-card {
+      background: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    }
+    html:not(.dark) .schedule-wo-card:hover {
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.12), inset 0 1px 0 #ffffff;
+    }
+    html:not(.dark) [id^="modal"] > div,
+    html:not(.dark) #pinLockScreen > div,
+    html:not(.dark) #userDropdownMenu {
+      background: rgba(255, 255, 255, 0.78) !important;
+      backdrop-filter: blur(26px) saturate(200%);
+      -webkit-backdrop-filter: blur(26px) saturate(200%);
+      border-color: rgba(255, 255, 255, 0.92) !important;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.98) !important;
+    }
+    html:not(.dark) [id^="modal"] > div input,
+    html:not(.dark) [id^="modal"] > div select,
+    html:not(.dark) [id^="modal"] > div textarea,
+    html:not(.dark) main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    html:not(.dark) main select,
+    html:not(.dark) main textarea {
+      background-color: rgba(255, 255, 255, 0.82);
+      border-color: rgba(148, 163, 184, 0.4);
+    }
+    html:not(.dark) #toast {
+      background: rgba(15, 23, 42, 0.82) !important;
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+    html:not(.dark) .sortable-ghost {
+      opacity: 0.45 !important;
+      background: rgba(59, 130, 246, 0.14) !important;
+      border: 2px dashed #2563eb !important;
+      border-radius: 1rem !important;
+      transform: scale(0.98);
+    }
+
+    /* --- CA ĐÊM: FIBER OPTIC AURA --- */
     html.dark {
       color-scheme: dark;
     }
     html.dark body {
-      background-color: #0b0f19 !important;
-      color: #f1f5f9 !important;
+      background: linear-gradient(125deg, #0b192c 0%, #102a4c 38%, #1e1b4b 72%, #0c1f35 100%) !important;
+      color: #f8fafc !important;
     }
-    html.dark header, 
+    html.dark body::before {
+      background:
+        radial-gradient(ellipse 680px 300px at 8% 4%, rgba(6, 182, 212, 0.42), transparent 65%),
+        radial-gradient(ellipse 560px 260px at 32% 0%, rgba(59, 130, 246, 0.34), transparent 68%),
+        radial-gradient(ellipse 680px 300px at 92% 96%, rgba(168, 85, 247, 0.38), transparent 65%),
+        radial-gradient(ellipse 460px 220px at 78% 100%, rgba(236, 72, 153, 0.22), transparent 68%),
+        radial-gradient(ellipse 520px 240px at 50% 48%, rgba(34, 211, 238, 0.16), transparent 70%);
+    }
+    html.dark header,
     html.dark nav {
-      background-color: rgba(15, 23, 42, 0.98) !important;
-      border-color: #1e293b !important;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(15, 23, 42, 0.56) 100%) !important;
+      backdrop-filter: blur(26px) saturate(210%);
+      -webkit-backdrop-filter: blur(26px) saturate(210%);
+      border-color: rgba(255, 255, 255, 0.22) !important;
+      box-shadow: 0 8px 32px rgba(2, 6, 23, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.36), inset 0 -1px 0 rgba(56, 189, 248, 0.18);
     }
-    html.dark .bg-white {
-      background-color: #0f172a !important;
+    html.dark nav {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(15, 23, 42, 0.5) 100%) !important;
+      border-top-color: transparent !important;
+    }
+    html.dark .bg-white:not(button):not(input):not(select):not(textarea):not(.schedule-wo-card) {
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.11) 0%, rgba(15, 23, 42, 0.48) 100%) !important;
+      backdrop-filter: blur(20px) saturate(190%);
+      -webkit-backdrop-filter: blur(20px) saturate(190%);
+      border-color: rgba(255, 255, 255, 0.18) !important;
+      box-shadow: 0 8px 28px rgba(2, 6, 23, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      color: #f8fafc !important;
+    }
+    html.dark [id^="machine-card-"] {
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(15, 23, 42, 0.46) 100%) !important;
+      backdrop-filter: blur(22px) saturate(195%);
+      -webkit-backdrop-filter: blur(22px) saturate(195%);
+      border-color: rgba(255, 255, 255, 0.2) !important;
+      box-shadow: 0 12px 34px rgba(2, 6, 23, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    }
+    html.dark [class*="bg-slate-50"]:not(button):not(input):not(select):not(textarea) {
+      background-color: rgba(15, 23, 42, 0.45) !important;
       color: #f1f5f9 !important;
     }
-    html.dark [class*="bg-slate-50"] {
-      background-color: #0f172a !important;
+    html.dark [class*="bg-slate-100"]:not(button):not(input):not(select):not(textarea) {
+      background-color: rgba(255, 255, 255, 0.08) !important;
       color: #f1f5f9 !important;
     }
-    html.dark [class*="bg-slate-100"] {
-      background-color: #1e293b !important;
-      color: #f1f5f9 !important;
+    html.dark [class*="bg-slate-100"]:is(button),
+    html.dark [class*="bg-slate-800"]:is(button) {
+      background-color: rgba(255, 255, 255, 0.1) !important;
+      border-color: rgba(255, 255, 255, 0.2) !important;
+      color: #f8fafc !important;
     }
     html.dark [class*="border-slate-100"],
-    html.dark [class*="border-slate-200"] {
-      border-color: #1e293b !important;
+    html.dark [class*="border-slate-200"],
+    html.dark [class*="border-slate-800"] {
+      border-color: rgba(255, 255, 255, 0.16) !important;
     }
     html.dark .text-slate-900,
     html.dark .text-slate-800 {
@@ -323,48 +459,88 @@
     }
     html.dark .text-slate-700,
     html.dark .text-slate-600 {
-      color: #cbd5e1 !important;
+      color: #e2e8f0 !important;
     }
     html.dark .text-slate-500,
     html.dark .text-slate-400 {
-      color: #94a3b8 !important;
+      color: #cbd5e1 !important;
     }
-    html.dark input, 
-    html.dark select, 
+    html.dark .schedule-wo-card {
+      background: rgba(15, 23, 42, 0.68) !important;
+      border-color: rgba(255, 255, 255, 0.16) !important;
+      box-shadow: 0 4px 14px rgba(2, 6, 23, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    html.dark .schedule-wo-card:hover {
+      border-color: rgba(103, 232, 249, 0.55) !important;
+      box-shadow: 0 8px 22px rgba(34, 211, 238, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    }
+    html.dark .zone-shift1 {
+      background: rgba(251, 191, 36, 0.11) !important;
+      border-color: rgba(253, 224, 71, 0.28) !important;
+    }
+    html.dark .zone-shift2 {
+      background: rgba(34, 211, 238, 0.11) !important;
+      border-color: rgba(103, 232, 249, 0.3) !important;
+    }
+    html.dark .zone-shift3 {
+      background: rgba(192, 132, 252, 0.12) !important;
+      border-color: rgba(216, 180, 254, 0.32) !important;
+    }
+    html.dark [id^="modal"] > div,
+    html.dark #pinLockScreen > div,
+    html.dark #userDropdownMenu {
+      background: linear-gradient(160deg, rgba(30, 41, 59, 0.78) 0%, rgba(15, 23, 42, 0.86) 100%) !important;
+      backdrop-filter: blur(28px) saturate(210%);
+      -webkit-backdrop-filter: blur(28px) saturate(210%);
+      border-color: rgba(255, 255, 255, 0.26) !important;
+      box-shadow: 0 24px 60px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.42) !important;
+    }
+    html.dark #toast {
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.85), rgba(30, 27, 75, 0.88)) !important;
+      backdrop-filter: blur(20px) saturate(200%);
+      -webkit-backdrop-filter: blur(20px) saturate(200%);
+      border: 1px solid rgba(103, 232, 249, 0.32);
+      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.55);
+    }
+    html.dark input,
+    html.dark select,
     html.dark textarea {
-      background-color: #0b0f19 !important;
-      border-color: #334155 !important;
+      background-color: rgba(2, 6, 23, 0.52) !important;
+      border-color: rgba(255, 255, 255, 0.24) !important;
       color: #f8fafc !important;
     }
+    html.dark input::placeholder,
+    html.dark textarea::placeholder {
+      color: #94a3b8 !important;
+    }
     html.dark .hover\:bg-slate-50:hover {
-      background-color: #1e293b !important;
+      background-color: rgba(255, 255, 255, 0.08) !important;
     }
     html.dark .hover\:bg-slate-100:hover {
-      background-color: #334155 !important;
+      background-color: rgba(255, 255, 255, 0.14) !important;
     }
     html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
-      border-color: #1e293b !important;
+      border-color: rgba(255, 255, 255, 0.14) !important;
     }
-    /* Dark Drop Zones & Shifts (Highlight cleanly only during Drag) */
-    html.dark .drop-zone {
-      background-color: transparent !important;
+    html.dark .tab-btn.is-active {
+      color: #ffffff !important;
     }
+    /* Dark Drop Zones & Shifts (Highlight cleanly during Drag) */
     html.dark .is-sorting-schedule .drop-zone {
-      border: 2px dashed #334155 !important;
+      border: 2px dashed rgba(255, 255, 255, 0.28) !important;
       border-radius: 1rem;
-      background: rgba(15, 23, 42, 0.5) !important;
     }
     html.dark .is-sorting-schedule .zone-shift1 {
-      border-color: rgba(245, 158, 11, 0.6) !important;
-      background: rgba(245, 158, 11, 0.06) !important;
+      border-color: rgba(251, 191, 36, 0.65) !important;
+      background: rgba(251, 191, 36, 0.16) !important;
     }
     html.dark .is-sorting-schedule .zone-shift2 {
-      border-color: rgba(59, 130, 246, 0.6) !important;
-      background: rgba(59, 130, 246, 0.06) !important;
+      border-color: rgba(34, 211, 238, 0.65) !important;
+      background: rgba(34, 211, 238, 0.16) !important;
     }
     html.dark .is-sorting-schedule .zone-shift3 {
-      border-color: rgba(168, 85, 247, 0.6) !important;
-      background: rgba(168, 85, 247, 0.06) !important;
+      border-color: rgba(192, 132, 252, 0.65) !important;
+      background: rgba(192, 132, 252, 0.16) !important;
     }
 
     /* 60FPS HARDWARE-ACCELERATED SORTABLE DRAG STYLES */
@@ -385,9 +561,9 @@
       transition: none !important;
     }
     .sortable-ghost {
-      opacity: 0.25 !important;
-      background: #1e293b !important;
-      border: 2px dashed #38bdf8 !important;
+      opacity: 0.4 !important;
+      background: rgba(59, 130, 246, 0.14) !important;
+      border: 2px dashed #2563eb !important;
       border-radius: 1rem !important;
       transform: scale(0.98);
     }
@@ -395,13 +571,13 @@
       cursor: grabbing !important;
     }
     html.dark .sortable-ghost {
-      background: #1e293b !important;
-      border-color: #38bdf8 !important;
+      background: rgba(34, 211, 238, 0.16) !important;
+      border-color: #22d3ee !important;
     }
     html.dark .sortable-shift-list:empty::before {
-      background: rgba(15, 23, 42, 0.9) !important;
-      border-color: #1e293b !important;
-      color: #64748b !important;
+      background: rgba(15, 23, 42, 0.48) !important;
+      border-color: rgba(255, 255, 255, 0.18) !important;
+      color: #94a3b8 !important;
     }
 
     /* ROLE-BASED ACCESS CONTROL (RBAC) STYLES */
@@ -439,6 +615,17 @@
       display: none !important;
     }
     body.auth-locked #modalLogin {
-      background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+      background:
+        radial-gradient(620px circle at 12% 10%, rgba(56, 189, 248, 0.34), transparent 60%),
+        radial-gradient(540px circle at 88% 88%, rgba(139, 92, 246, 0.26), transparent 60%),
+        radial-gradient(400px circle at 52% 48%, rgba(251, 191, 36, 0.16), transparent 65%),
+        linear-gradient(135deg, #edf3fc 0%, #e4ecfa 45%, #f2efff 100%);
+    }
+    html.dark body.auth-locked #modalLogin {
+      background:
+        radial-gradient(ellipse 680px 300px at 10% 8%, rgba(6, 182, 212, 0.48), transparent 62%),
+        radial-gradient(ellipse 680px 300px at 90% 92%, rgba(168, 85, 247, 0.45), transparent 62%),
+        radial-gradient(ellipse 460px 220px at 50% 48%, rgba(34, 211, 238, 0.18), transparent 68%),
+        linear-gradient(125deg, #0b192c 0%, #102a4c 38%, #1e1b4b 72%, #0c1f35 100%);
     }
 
