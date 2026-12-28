@@ -461,6 +461,79 @@
     showToast(`Đã áp dụng "${label}" cho tổ ${group} (${members.length} NV · ${pickedDayNames})`, '👥');
   }
 
+  function copyStaffScheduleToGroup(sourceCode) {
+    if (!isRosterAdmin()) return;
+    const staff = getStaffList();
+    const src = staff.find(m => m.code === sourceCode);
+    if (!src) return;
+    const members = staff.filter(m => m.group === src.group && m.code !== src.code);
+    if (members.length === 0) {
+      showToast(`Tổ ${src.group} chỉ có 1 người.`, 'ℹ️');
+      return;
+    }
+    const { dates } = getActiveDates();
+    dates.forEach(d => {
+      const val = getRosterShift(d.iso, src.code);
+      members.forEach(m => {
+        setRosterShiftValue(d.iso, m.code, val);
+        patchRosterCellDom(d.iso, m.code);
+      });
+    });
+    saveState(true);
+    showToast(`Đã copy lịch của ${src.name} cho cả tổ ${src.group} (${members.length + 1} NV)!`, '📋');
+  }
+
+  async function copyRosterForZalo() {
+    const { dates, title } = getActiveDates();
+    const staff = getFilteredStaff();
+    if (staff.length === 0) {
+      showToast('Không có nhân viên nào để copy!', '⚠️');
+      return;
+    }
+    const groupFilter = document.getElementById('rosterFilterGroup')?.value || 'ALL';
+    const groups = Array.from(new Set(staff.map(m => m.group)));
+    const lines = [];
+    lines.push(`📅 LỊCH ĐI CA — ${groupFilter === 'ALL' ? 'TOÀN XƯỞNG CẮT CÁP' : groupFilter.toUpperCase()}`);
+    lines.push(`🗓️ ${title}`);
+
+    groups.forEach(g => {
+      const members = staff.filter(m => m.group === g);
+      lines.push('');
+      lines.push(`🏷️ ${g} (${members.length} NV):`);
+      members.forEach((m, idx) => {
+        let workDays = 0;
+        let totalOt = 0;
+        const dayParts = [];
+        dates.forEach(d => {
+          const raw = getRosterShift(d.iso, m.code);
+          if (!raw) return;
+          const { shift, ot } = parseRosterCell(raw);
+          if (shift && shift !== 'OFF' && shift !== 'P') workDays++;
+          totalOt += ot;
+          const lbl = ot > 0 ? `${shift}+${ot}h` : shift;
+          dayParts.push(`${d.dowLabel}:${lbl}`);
+        });
+        const otR = Math.round(totalOt * 10) / 10;
+        const sumStr = workDays > 0 || otR > 0 ? ` (${workDays}n${otR > 0 ? ` · ${otR}h OT` : ''})` : '';
+        lines.push(`${idx + 1}. ${m.code} - ${m.name}: ${dayParts.length ? dayParts.join(' | ') : 'Chưa xếp'}${sumStr}`);
+      });
+    });
+
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`Đã copy lịch đi ca (${groupFilter === 'ALL' ? 'Toàn xưởng' : 'Tổ ' + groupFilter}) — dán vào Zalo được ngay!`, '📋');
+    } catch (err) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Đã copy lịch đi ca vào clipboard!', '📋');
+    }
+  }
+
   function copyOrRotatePrevWeek(rotate = false) {
     if (!isRosterAdmin()) return;
     if (rosterViewMode !== 'week') {
@@ -469,7 +542,8 @@
     }
     const prevMon = getMondayOfWeek(rosterWeekOffset - 1);
     const curMon = getMondayOfWeek(rosterWeekOffset);
-    const staff = getStaffList();
+    const groupFilter = document.getElementById('rosterFilterGroup')?.value || 'ALL';
+    const staff = getFilteredStaff();
     let count = 0;
 
     for (let i = 0; i < 7; i++) {
@@ -483,6 +557,7 @@
         const nextVal = rotate ? formatRosterCell(nextShift, 0) : formatRosterCell(nextShift, prevOt);
         if (nextVal) {
           setRosterShiftValue(curISO, m.code, nextVal);
+          patchRosterCellDom(curISO, m.code);
           count++;
         }
       });
@@ -491,10 +566,11 @@
       showToast('Tuần trước chưa có lịch ca nào để sao chép!', 'ℹ️');
       return;
     }
-    saveState();
+    saveState(true);
+    const scopeText = groupFilter === 'ALL' ? 'toàn xưởng' : `tổ ${groupFilter}`;
     showToast(rotate
-      ? `Đã xoay ca tự động (C1→C2→C3) từ tuần trước sang tuần này (${count} ô)!`
-      : `Đã sao chép lịch từ tuần trước sang tuần này (${count} ô)!`, '🔄');
+      ? `Đã xoay ca (C1→C2→C3) từ tuần trước cho ${scopeText} (${count} ô)!`
+      : `Đã sao chép lịch từ tuần trước cho ${scopeText} (${count} ô)!`, '🔄');
   }
 
   function exportRosterExcel() {
@@ -702,8 +778,8 @@
               </td>
               <td class="sticky left-[74px] z-10 bg-white/95 dark:bg-slate-900/95 px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="truncate max-w-[140px] sm:max-w-[190px]" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</span>
-                  ${admin ? `<button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-500 dark:text-slate-300 cursor-pointer shrink-0" title="Điền nhanh theo cọ và các thứ đang chọn">Điền nhanh</button>` : ''}
+                  <span class="truncate max-w-[130px] sm:max-w-[175px]" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</span>
+                  ${admin ? `<div class="inline-flex items-center gap-1 shrink-0"><button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-500 dark:text-slate-300 cursor-pointer" title="Điền nhanh theo cọ và các thứ đang chọn">Điền</button><button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Copy nguyên lịch tuần/tháng của người này cho cả tổ ${escapeHtml(m.group)}">Copy→Tổ</button></div>` : ''}
                 </div>
               </td>
               ${cellsHtml}
@@ -873,6 +949,8 @@
   window.onRosterCellClick = onRosterCellClick;
   window.quickFillStaffWeek = quickFillStaffWeek;
   window.assignGroupShiftForPeriod = assignGroupShiftForPeriod;
+  window.copyStaffScheduleToGroup = copyStaffScheduleToGroup;
+  window.copyRosterForZalo = copyRosterForZalo;
   window.copyOrRotatePrevWeek = copyOrRotatePrevWeek;
   window.exportRosterExcel = exportRosterExcel;
   window.openStaffEditorModal = openStaffEditorModal;

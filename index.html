@@ -583,6 +583,9 @@
           <span class="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">| Xếp ca tự do từng ngày · T2–T7 &amp; Chủ Nhật</span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="copyRosterForZalo()" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5" title="Copy lịch đi ca dạng chữ theo tổ đang chọn để gửi Zalo">
+            <span>📋 Copy Zalo</span>
+          </button>
           <button type="button" onclick="exportRosterExcel()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5">
             <span>📥 Xuất Excel</span>
           </button>
@@ -2853,7 +2856,7 @@
   <script src="js/sync-sheets.js?v=20261228_1"></script>
   <script src="js/stock-bom.js?v=20261228_11"></script>
   <script src="js/schedule.js?v=20261228_2"></script>
-  <script src="js/roster.js?v=20261228_3"></script>
+  <script src="js/roster.js?v=20261228_4"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
   <script src="js/app.js?v=20261228_5"></script>
 </body>
