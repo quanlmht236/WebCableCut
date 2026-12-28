@@ -27,6 +27,8 @@ const CF_AI_FALLBACK_CHAIN = [
   '@cf/meta/llama-3.1-8b-instruct-fast'
 ];
 
+const CF_AI_VISION_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
+
 function corsHeaders(request) {
   const origin = request.headers.get('Origin') || '*';
   return {
@@ -152,6 +154,41 @@ async function callCloudflareWorkersAI(aiBinding, systemInstruction, history, pr
     }
   }
   return { ok: false, status: 500, error: `Cloudflare Workers AI lỗi: ${lastErr}` };
+}
+
+async function callCloudflareWorkersAIVision(aiBinding, systemInstruction, prompt, imagePayload) {
+  const messages = [];
+  if (systemInstruction) {
+    messages.push({ role: 'system', content: systemInstruction.slice(0, 8000) });
+  }
+  const dataUri = `data:${imagePayload.mimeType || 'image/jpeg'};base64,${imagePayload.base64}`;
+  messages.push({
+    role: 'user',
+    content: [
+      { type: 'text', text: prompt },
+      { type: 'image_url', image_url: { url: dataUri } }
+    ]
+  });
+
+  try {
+    const out = await aiBinding.run(CF_AI_VISION_MODEL, {
+      messages,
+      temperature: 0.1,
+      max_tokens: 512,
+      stream: false
+    });
+    const reply = String(
+      out?.response ||
+      out?.choices?.[0]?.message?.content ||
+      ''
+    ).trim();
+    if (reply) {
+      return { ok: true, reply, model: CF_AI_VISION_MODEL, provider: 'cloudflare-ai-vision' };
+    }
+    return { ok: false, status: 500, error: 'Cloudflare Workers AI Vision không trả về kết quả.' };
+  } catch (err) {
+    return { ok: false, status: 500, error: `Cloudflare Workers AI Vision lỗi: ${err?.message || String(err)}` };
+  }
 }
 
 async function callOpenAI(apiKey, requestedModel, systemInstruction, history, prompt, imagePayload = null) {
@@ -286,18 +323,23 @@ export default {
       let result = null;
 
       if (imagePayload) {
-        // Yêu cầu đọc ảnh: chỉ dùng model hỗ trợ Vision (Gemini / OpenAI)
+        // Yêu cầu đọc ảnh: ưu tiên Gemini -> dự phòng Cloudflare Workers AI Vision (chống chặn vùng HKG) -> OpenAI
         if (wantsOpenAI && hasValidOpenAI) {
           result = await callOpenAI(openaiKey, requestedModel, systemInstruction, history, prompt, imagePayload);
         } else if (geminiKey) {
           result = await callGemini(geminiKey, requestedModel, systemInstruction, history, prompt, imagePayload);
+          if (!result.ok && hasWorkersAI) {
+            result = await callCloudflareWorkersAIVision(env.AI, systemInstruction, prompt, imagePayload);
+          }
           if (!result.ok && hasValidOpenAI) {
             result = await callOpenAI(openaiKey, 'gpt-4o-mini', systemInstruction, history, prompt, imagePayload);
           }
+        } else if (hasWorkersAI) {
+          result = await callCloudflareWorkersAIVision(env.AI, systemInstruction, prompt, imagePayload);
         } else if (hasValidOpenAI) {
           result = await callOpenAI(openaiKey, 'gpt-4o-mini', systemInstruction, history, prompt, imagePayload);
         } else {
-          return jsonResponse(request, 400, { error: 'Worker chưa cấu hình GEMINI_API_KEY hoặc OPENAI_API_KEY hỗ trợ đọc ảnh.' });
+          return jsonResponse(request, 400, { error: 'Worker chưa cấu hình GEMINI_API_KEY, Workers AI (AI) hoặc OPENAI_API_KEY hỗ trợ đọc ảnh.' });
         }
       } else if (wantsOpenAI && hasValidOpenAI) {
         result = await callOpenAI(openaiKey, requestedModel, systemInstruction, history, prompt);
