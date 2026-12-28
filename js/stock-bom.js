@@ -1735,6 +1735,13 @@
         if (img) img.src = dataUrl;
         if (meta) meta.textContent = `Đã nén (${sizeKb} KB)`;
         if (box) box.classList.remove('hidden');
+        // Tự động đọc tem nếu đã cấu hình AI Proxy/Key và ô mã cáp hoặc số mét còn trống
+        const hasAi = Boolean((AppState.settings?.gptProxyUrl || '').trim() || (AppState.settings?.geminiApiKey || '').trim());
+        const needCable = !(document.getElementById('quickReceiveCable')?.value || '').trim();
+        const needMeters = !(document.getElementById('quickReceiveMeters')?.value || '').trim();
+        if (hasAi && (needCable || needMeters)) {
+          scanStockPhotoWithAI('quick', true);
+        }
       } catch (err) {
         alert(err.message || 'Không thể xử lý ảnh!');
         clearQuickReceivePhoto();
@@ -1775,6 +1782,12 @@
         if (img) img.src = dataUrl;
         if (meta) meta.textContent = `Ảnh mới (${sizeKb} KB)`;
         if (box) box.classList.remove('hidden');
+        const hasAi = Boolean((AppState.settings?.gptProxyUrl || '').trim() || (AppState.settings?.geminiApiKey || '').trim());
+        const needCable = !(document.getElementById('inputStockCableCodeSelect')?.value || '').trim();
+        const needMeters = !(document.getElementById('inputStockMeters')?.value || '').trim();
+        if (hasAi && (needCable || needMeters)) {
+          scanStockPhotoWithAI('modal', true);
+        }
       } catch (err) {
         alert(err.message || 'Không thể xử lý ảnh!');
       }
@@ -1840,6 +1853,133 @@
       descEl.title = text;
     }
 
+    async function scanStockPhotoWithAI(target = 'quick', isAuto = false) {
+      const isModal = target === 'modal';
+      const dataUrl = isModal ? _modalStockPhotoDataUrl : _quickReceivePhotoDataUrl;
+      if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+        if (!isAuto) showToast('Vui lòng chọn hoặc chụp ảnh trước khi đọc tem!', '⚠️');
+        return;
+      }
+
+      const proxyUrl = (AppState.settings?.gptProxyUrl || '').trim();
+      const geminiKey = (AppState.settings?.geminiApiKey || '').trim();
+      if (!proxyUrl && !geminiKey) {
+        if (!isAuto) showToast('Chưa cấu hình URL AI Proxy hoặc Gemini API Key trong Cài Đặt.', '⚠️');
+        return;
+      }
+
+      const btn = document.getElementById(isModal ? 'btnScanModalPhoto' : 'btnScanQuickPhoto');
+      const metaEl = document.getElementById(isModal ? 'modalStockPhotoMeta' : 'quickReceivePhotoMeta');
+      const prevBtnText = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang đọc...'; }
+      if (metaEl) metaEl.textContent = '✨ AI đang đọc tem...';
+
+      try {
+        const mimeMatch = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+        if (!mimeMatch) throw new Error('Định dạng ảnh không hợp lệ');
+        const imageMimeType = mimeMatch[1];
+        const imageBase64 = mimeMatch[2];
+
+        const catalogCodes = (AppState.cableCatalog || []).map(c => c.code).filter(Boolean).slice(0, 150);
+        const prompt = [
+          'Bạn là trợ lý OCR đọc tem cuộn cáp / phiếu giao nhận cáp quang trong xưởng sản xuất.',
+          'Hãy đọc ảnh và trích xuất ĐÚNG 2 thông tin (KHÔNG ĐOÁN BỪA):',
+          '1) cableCode: Mã cáp (ưu tiên khớp với danh sách mã cáp của xưởng bên dưới nếu nhìn thấy mã tương ứng). Nếu mờ hoặc không thấy rõ mã cáp -> trả về null.',
+          '2) meters: Số mét chiều dài cáp (kiểu số dương). Nếu tem ghi FT / FEET thì nhân 0.3048 và làm tròn 1 chữ số thập phân; nếu ghi KM thì nhân 1000. Nếu không thấy rõ chiều dài -> trả về null.',
+          'Danh sách mã cáp chuẩn của xưởng: ' + (catalogCodes.length ? catalogCodes.join(', ') : '(chưa có)'),
+          'CHỈ trả về đúng 1 object JSON hợp lệ (không giải thích thêm): {"cableCode": string|null, "meters": number|null}'
+        ].join('\n');
+
+        let rawReply = '';
+        if (proxyUrl) {
+          const headers = { 'Content-Type': 'application/json' };
+          const token = (AppState.settings?.gptProxyToken || '').trim();
+          if (token) headers['x-proxy-token'] = token;
+          const resp = await fetch(proxyUrl, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              prompt,
+              model: AppState.settings?.gptModel || 'gemini-3.8-flash',
+              imageBase64,
+              imageMimeType
+            })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data?.error || `Proxy HTTP ${resp.status}`);
+          rawReply = String(data?.reply || '').trim();
+        } else {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
+          const resp = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                role: 'user',
+                parts: [
+                  { text: prompt },
+                  { inlineData: { mimeType: imageMimeType, data: imageBase64 } }
+                ]
+              }],
+              generationConfig: { temperature: 0.1, maxOutputTokens: 256 }
+            })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data?.error?.message || `Gemini HTTP ${resp.status}`);
+          rawReply = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || '';
+        }
+
+        const jsonMatch = rawReply.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) throw new Error('Không phân tích được kết quả từ ảnh');
+        const parsed = JSON.parse(jsonMatch[0]);
+
+        let detectedCode = typeof parsed.cableCode === 'string' ? parsed.cableCode.trim() : '';
+        if (detectedCode && /^(null|none|n\/a|-)$/i.test(detectedCode)) detectedCode = '';
+        if (detectedCode && catalogCodes.length) {
+          const exact = catalogCodes.find(c => c.toLowerCase() === detectedCode.toLowerCase());
+          if (exact) detectedCode = exact;
+        }
+        const detectedMeters = Number(parsed.meters);
+        const validMeters = Number.isFinite(detectedMeters) && detectedMeters > 0 ? Math.round(detectedMeters * 10) / 10 : null;
+
+        const cableInputId = isModal ? 'inputStockCableCodeSelect' : 'quickReceiveCable';
+        const descElId = isModal ? 'modalStockCableDesc' : 'quickReceiveCableDesc';
+        const metersInputId = isModal ? 'inputStockMeters' : 'quickReceiveMeters';
+
+        const filled = [];
+        if (detectedCode) {
+          const cEl = document.getElementById(cableInputId);
+          if (cEl && (!isAuto || !cEl.value.trim())) {
+            cEl.value = detectedCode;
+            updateCableDescPreview(cableInputId, descElId);
+            filled.push(`Mã ${detectedCode}`);
+          }
+        }
+        if (validMeters) {
+          const mEl = document.getElementById(metersInputId);
+          if (mEl && (!isAuto || !mEl.value.trim())) {
+            mEl.value = validMeters;
+            filled.push(`${validMeters.toLocaleString()}m`);
+          }
+        }
+
+        if (filled.length > 0) {
+          if (metaEl) metaEl.textContent = `✨ Đọc được: ${filled.join(' · ')}`;
+          showToast(`✨ AI đọc tem: ${filled.join(' · ')} (kiểm tra lại trước khi lưu)`, '🤖');
+        } else {
+          if (metaEl) metaEl.textContent = 'Không đọc rõ tem — nhập tay nhé';
+          if (!isAuto) showToast('Không đọc rõ mã cáp/số mét từ ảnh — bạn nhập tay giúp nhé.', 'ℹ️');
+        }
+      } catch (err) {
+        console.warn('Lỗi AI đọc tem ảnh nhận cáp:', err);
+        if (metaEl) metaEl.textContent = 'Không đọc được tem — nhập tay nhé';
+        if (!isAuto) showToast(`Chưa đọc được ảnh (${err.message}). Bạn nhập tay bình thường nhé.`, 'ℹ️');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = prevBtnText || '✨ Đọc tem AI'; }
+      }
+    }
+
+    window.scanStockPhotoWithAI = scanStockPhotoWithAI;
     window.updateCableDescPreview = updateCableDescPreview;
     window.onQuickReceivePhotoSelect = onQuickReceivePhotoSelect;
     window.clearQuickReceivePhoto = clearQuickReceivePhoto;

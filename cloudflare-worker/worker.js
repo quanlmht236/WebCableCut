@@ -46,7 +46,7 @@ function jsonResponse(request, status, payload) {
   });
 }
 
-async function callGemini(apiKey, requestedModel, systemInstruction, history, prompt) {
+async function callGemini(apiKey, requestedModel, systemInstruction, history, prompt, imagePayload = null) {
   const contents = [];
   if (Array.isArray(history)) {
     for (const msg of history.slice(-6)) {
@@ -59,7 +59,16 @@ async function callGemini(apiKey, requestedModel, systemInstruction, history, pr
       });
     }
   }
-  contents.push({ role: 'user', parts: [{ text: prompt }] });
+  const userParts = [{ text: prompt }];
+  if (imagePayload && imagePayload.base64) {
+    userParts.push({
+      inlineData: {
+        mimeType: imagePayload.mimeType || 'image/jpeg',
+        data: imagePayload.base64
+      }
+    });
+  }
+  contents.push({ role: 'user', parts: userParts });
 
   const isValidGemini = /^gemini-[a-z0-9.\-]+$/i.test(requestedModel);
   const primaryModel = isValidGemini ? requestedModel : DEFAULT_GEMINI_MODEL;
@@ -145,7 +154,7 @@ async function callCloudflareWorkersAI(aiBinding, systemInstruction, history, pr
   return { ok: false, status: 500, error: `Cloudflare Workers AI lỗi: ${lastErr}` };
 }
 
-async function callOpenAI(apiKey, requestedModel, systemInstruction, history, prompt) {
+async function callOpenAI(apiKey, requestedModel, systemInstruction, history, prompt, imagePayload = null) {
   const model = ALLOWED_OPENAI_MODELS.has(requestedModel) ? requestedModel : 'gpt-4o-mini';
   const messages = [];
   if (systemInstruction) {
@@ -159,7 +168,20 @@ async function callOpenAI(apiKey, requestedModel, systemInstruction, history, pr
       messages.push({ role: msg.role === 'user' ? 'user' : 'assistant', content: text });
     }
   }
-  messages.push({ role: 'user', content: prompt });
+  if (imagePayload && imagePayload.base64) {
+    messages.push({
+      role: 'user',
+      content: [
+        { type: 'text', text: prompt },
+        {
+          type: 'image_url',
+          image_url: { url: `data:${imagePayload.mimeType || 'image/jpeg'};base64,${imagePayload.base64}` }
+        }
+      ]
+    });
+  } else {
+    messages.push({ role: 'user', content: prompt });
+  }
 
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -253,11 +275,31 @@ export default {
       const requestedModel = String(body?.model || '').trim();
       const systemInstruction = String(body?.systemInstruction || '').slice(0, 32000);
       const history = Array.isArray(body?.history) ? body.history : [];
+      const rawImageBase64 = typeof body?.imageBase64 === 'string' ? body.imageBase64.trim() : '';
+      const rawImageMime = typeof body?.imageMimeType === 'string' ? body.imageMimeType.trim() : 'image/jpeg';
+      if (rawImageBase64 && rawImageBase64.length > 3_000_000) {
+        return jsonResponse(request, 400, { error: 'Ảnh quá lớn để phân tích (tối đa ~2MB sau khi nén).' });
+      }
+      const imagePayload = rawImageBase64 ? { base64: rawImageBase64, mimeType: rawImageMime } : null;
 
       const wantsOpenAI = requestedModel.startsWith('gpt-');
       let result = null;
 
-      if (wantsOpenAI && hasValidOpenAI) {
+      if (imagePayload) {
+        // Yêu cầu đọc ảnh: chỉ dùng model hỗ trợ Vision (Gemini / OpenAI)
+        if (wantsOpenAI && hasValidOpenAI) {
+          result = await callOpenAI(openaiKey, requestedModel, systemInstruction, history, prompt, imagePayload);
+        } else if (geminiKey) {
+          result = await callGemini(geminiKey, requestedModel, systemInstruction, history, prompt, imagePayload);
+          if (!result.ok && hasValidOpenAI) {
+            result = await callOpenAI(openaiKey, 'gpt-4o-mini', systemInstruction, history, prompt, imagePayload);
+          }
+        } else if (hasValidOpenAI) {
+          result = await callOpenAI(openaiKey, 'gpt-4o-mini', systemInstruction, history, prompt, imagePayload);
+        } else {
+          return jsonResponse(request, 400, { error: 'Worker chưa cấu hình GEMINI_API_KEY hoặc OPENAI_API_KEY hỗ trợ đọc ảnh.' });
+        }
+      } else if (wantsOpenAI && hasValidOpenAI) {
         result = await callOpenAI(openaiKey, requestedModel, systemInstruction, history, prompt);
       } else if (geminiKey) {
         result = await callGemini(geminiKey, requestedModel, systemInstruction, history, prompt);
