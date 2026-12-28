@@ -1098,11 +1098,15 @@
       });
 
       const dateEl = document.getElementById('quickReceiveDate');
+      const cableEl = document.getElementById('quickReceiveCable');
       const metersEl = document.getElementById('quickReceiveMeters');
       const noteEl = document.getElementById('quickReceiveNote');
       if (dateEl) dateEl.value = getLocalNowDateTimeISO();
+      if (cableEl) cableEl.value = '';
       if (metersEl) metersEl.value = '';
       if (noteEl) noteEl.value = '';
+      updateCableDescPreview('quickReceiveCable', 'quickReceiveCableDesc');
+      syncCableClearBtn('quick');
       clearQuickReceivePhoto();
       closeAllCableCombos();
 
@@ -1614,7 +1618,7 @@
       } catch (e) {}
     }
 
-    function compressStockPhotoFile(file, maxSide = 1000, quality = 0.72) {
+    function compressStockPhotoFile(file, maxSide = 1280, quality = 0.8) {
       return new Promise((resolve, reject) => {
         if (!file || !file.type || !file.type.startsWith('image/')) {
           reject(new Error('Vui lòng chọn tệp hình ảnh hợp lệ!'));
@@ -1934,11 +1938,11 @@
         const catalogCodes = (AppState.cableCatalog || []).map(c => c.code).filter(Boolean).slice(0, 150);
         const prompt = [
           'Bạn là trợ lý OCR đọc tem cuộn cáp / phiếu giao nhận cáp quang trong xưởng sản xuất.',
-          'Hãy đọc ảnh và trích xuất ĐÚNG 2 thông tin (KHÔNG ĐOÁN BỪA):',
-          '1) cableCode: Mã cáp (ưu tiên khớp với danh sách mã cáp của xưởng bên dưới nếu nhìn thấy mã tương ứng). Nếu mờ hoặc không thấy rõ mã cáp -> trả về null.',
-          '2) meters: Số mét chiều dài cáp (kiểu số dương). Nếu tem ghi FT / FEET thì nhân 0.3048 và làm tròn 1 chữ số thập phân; nếu ghi KM thì nhân 1000. Nếu không thấy rõ chiều dài -> trả về null.',
+          'Hãy đọc kỹ mọi chữ và số trên tem/nhãn trong ảnh và trích xuất 2 thông tin (KHÔNG ĐOÁN BỪA nếu quá mờ):',
+          '1) cableCode: Mã cáp (thường nằm cạnh nhãn Part/Item/Code/P/N/Cable, dạng như 33-xxxx-xxx-xx hoặc 941-xxxx-x-xx; ưu tiên khớp với danh sách mã cáp chuẩn bên dưới nếu thấy mã tương ứng). Nếu hoàn toàn không thấy -> null.',
+          '2) meters: Tổng chiều dài cáp tính bằng MÉT (số dương, bỏ dấu phẩy ngăn cách nghìn). Thường nằm cạnh Length / Qty / Metres / M / MT / FT. Nếu đơn vị là FT / FEET thì nhân 0.3048 (làm tròn 1 chữ số thập phân); nếu KM thì nhân 1000. Nếu không thấy -> null.',
           'Danh sách mã cáp chuẩn của xưởng: ' + (catalogCodes.length ? catalogCodes.join(', ') : '(chưa có)'),
-          'CHỈ trả về đúng 1 object JSON hợp lệ (không giải thích thêm): {"cableCode": string|null, "meters": number|null}'
+          'CHỈ trả về đúng 1 JSON hợp lệ (không giải thích): {"cableCode": string|null, "meters": number|null}'
         ].join('\n');
 
         let rawReply = '';
@@ -1990,7 +1994,11 @@
           const exact = catalogCodes.find(c => c.toLowerCase() === detectedCode.toLowerCase());
           if (exact) detectedCode = exact;
         }
-        const detectedMeters = Number(parsed.meters);
+        let detectedMeters = Number(parsed.meters);
+        if (!Number.isFinite(detectedMeters) && typeof parsed.meters === 'string') {
+          const mNum = parsed.meters.replace(/,/g, '').match(/[\d.]+/);
+          if (mNum) detectedMeters = Number(mNum[0]);
+        }
         const validMeters = Number.isFinite(detectedMeters) && detectedMeters > 0 ? Math.round(detectedMeters * 10) / 10 : null;
 
         const cableInputId = isModal ? 'inputStockCableCodeSelect' : 'quickReceiveCable';
@@ -2024,8 +2032,9 @@
         }
       } catch (err) {
         console.warn('Lỗi AI đọc tem ảnh nhận cáp:', err);
-        if (metaEl) metaEl.textContent = 'Không đọc được tem — nhập tay nhé';
-        if (!isAuto) showToast(`Chưa đọc được ảnh (${err.message}). Bạn nhập tay bình thường nhé.`, 'ℹ️');
+        const shortErr = String(err?.message || '').slice(0, 60);
+        if (metaEl) metaEl.textContent = shortErr ? `Lỗi đọc tem: ${shortErr}` : 'Không đọc được tem — nhập tay nhé';
+        showToast(`Chưa đọc được ảnh (${shortErr || 'lỗi kết nối'}). Bạn nhập tay bình thường nhé.`, 'ℹ️');
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = prevBtnText || '✨ Đọc tem AI'; }
       }
