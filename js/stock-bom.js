@@ -1,6 +1,11 @@
 ﻿// ==========================================
 // INVENTORY (STOCK), CABLE CATALOG & BOM ENGINE
 // ==========================================
+    function getDefaultReceiverName() {
+      const u = typeof AppState !== 'undefined' ? AppState.currentUser : null;
+      return (u?.name || u?.username || '').trim();
+    }
+
     function openAddStockModal() {
       document.getElementById('editStockId').value = '';
       document.getElementById('modalStockTitle').textContent = 'Ghi Nhận Cáp Mới';
@@ -8,8 +13,11 @@
       const currentFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
       if (codeEl) codeEl.value = currentFilter !== 'ALL' ? currentFilter : '';
       if (typeof updateCableDescPreview === 'function') updateCableDescPreview('inputStockCableCodeSelect', 'modalStockCableDesc');
+      if (typeof syncCableClearBtn === 'function') syncCableClearBtn('modal');
       document.getElementById('inputStockMeters').value = '';
       document.getElementById('inputStockDate').value = typeof getLocalTodayISO === 'function' ? getLocalTodayISO() : new Date().toISOString().split('T')[0];
+      const recEl = document.getElementById('inputStockReceiver');
+      if (recEl) recEl.value = getDefaultReceiverName();
       document.getElementById('inputStockNote').value = '';
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(null);
       openModal('modalAddStock');
@@ -21,8 +29,11 @@
       document.getElementById('modalStockTitle').textContent = `Điều Chỉnh Đợt Nhận (${s.cableCode})`;
       document.getElementById('inputStockCableCodeSelect').value = s.cableCode || '';
       if (typeof updateCableDescPreview === 'function') updateCableDescPreview('inputStockCableCodeSelect', 'modalStockCableDesc');
+      if (typeof syncCableClearBtn === 'function') syncCableClearBtn('modal');
       document.getElementById('inputStockMeters').value = s.totalMeters;
       document.getElementById('inputStockDate').value = s.date || '';
+      const recEl = document.getElementById('inputStockReceiver');
+      if (recEl) recEl.value = s.receiver || getDefaultReceiverName();
       document.getElementById('inputStockNote').value = s.note || '';
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(s);
       openModal('modalAddStock');
@@ -66,6 +77,7 @@
       const code = (document.getElementById('inputStockCableCodeSelect')?.value || '').trim();
       const meters = Number(document.getElementById('inputStockMeters').value);
       const date = document.getElementById('inputStockDate').value || (typeof getLocalTodayISO === 'function' ? getLocalTodayISO() : new Date().toISOString().split('T')[0]);
+      const receiver = (document.getElementById('inputStockReceiver')?.value || '').trim() || getDefaultReceiverName();
       const note = document.getElementById('inputStockNote').value.trim();
       if (!code || !meters || meters <= 0) { alert('Vui lòng chọn mã cáp và nhập số mét hợp lệ!'); return; }
       const dParts = date.split('-');
@@ -94,7 +106,7 @@
               }
             }
           }
-          AppState.stock[idx] = { ...AppState.stock[idx], lotId: lot, cableCode: code, totalMeters: meters, date, note, hasPhoto, photoUrl, photoPublicId };
+          AppState.stock[idx] = { ...AppState.stock[idx], lotId: lot, cableCode: code, totalMeters: meters, date, receiver, note, hasPhoto, photoUrl, photoPublicId };
           showToast(`Đã cập nhật đợt nhận ${code}`, '✓');
         }
       } else {
@@ -109,7 +121,7 @@
             photoPublicId = res.photoPublicId || '';
           }
         }
-        AppState.stock.push({ id: targetId, lotId: autoLot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, note, hasPhoto, photoUrl, photoPublicId });
+        AppState.stock.push({ id: targetId, lotId: autoLot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, receiver, note, hasPhoto, photoUrl, photoPublicId });
         showToast(`Đã ghi nhận +${meters.toLocaleString()}m cáp ${code}`, '✓');
       }
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(null);
@@ -1015,7 +1027,7 @@
       const date = document.getElementById('quickReceiveDate')?.value || getLocalTodayISO();
       const code = (document.getElementById('quickReceiveCable')?.value || '').trim();
       const meters = Number(document.getElementById('quickReceiveMeters')?.value);
-      let lot = (document.getElementById('quickReceiveLot')?.value || '').trim();
+      const receiver = (document.getElementById('quickReceiveReceiver')?.value || '').trim() || getDefaultReceiverName();
       const note = (document.getElementById('quickReceiveNote')?.value || '').trim();
 
       if (!code) {
@@ -1026,12 +1038,9 @@
         alert('Vui lòng nhập số mét nhận hợp lệ (> 0)!');
         return;
       }
-      if (!lot) {
-        const dParts = date.split('-');
-        const ddmm = dParts.length === 3 ? `${dParts[2]}${dParts[1]}` : '0000';
-        const seq = Math.floor(100 + Math.random() * 900);
-        lot = `NHAN-${ddmm}-${seq}`;
-      }
+      const dParts = date.split('-');
+      const ddmm = dParts.length === 3 ? `${dParts[2]}${dParts[1]}` : '0000';
+      const lot = `NHAN-${ddmm}-${Math.floor(100 + Math.random() * 900)}`;
 
       const newId = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
       const hasPhoto = Boolean(_quickReceivePhotoDataUrl);
@@ -1053,19 +1062,19 @@
         totalMeters: Math.round(meters * 10) / 10,
         allocatedMeters: 0,
         date,
-        note: note || 'Nhận cáp hằng ngày',
+        receiver,
+        note: note || '',
         hasPhoto,
         photoUrl,
         photoPublicId
       });
 
       const metersEl = document.getElementById('quickReceiveMeters');
-      const lotEl = document.getElementById('quickReceiveLot');
       const noteEl = document.getElementById('quickReceiveNote');
       if (metersEl) metersEl.value = '';
-      if (lotEl) lotEl.value = '';
       if (noteEl) noteEl.value = '';
       clearQuickReceivePhoto();
+      closeAllCableCombos();
 
       saveState();
       showToast(`Đã ghi nhận +${meters.toLocaleString()}m cáp ${code}${photoUrl ? ' (đã lên Cloudinary ☁️)' : (hasPhoto ? ' (kèm ảnh 📷)' : '')}`, '🚚');
@@ -1416,22 +1425,30 @@
         const isToday = dateKey === todayISO;
         const rowsHtml = dayItems.map(item => {
           const desc = catalogMap.get(String(item.cableCode || '').toLowerCase()) || '';
+          const receiver = (item.receiver || '').trim();
           return `
-          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/80 dark:bg-slate-900/50 text-xs">
-            <div class="min-w-0 flex-1">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/80 dark:bg-slate-900/50 text-xs">
+            <div class="min-w-0 flex-1 space-y-1">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300 font-mono font-bold text-[11px]">${escapeHtml(item.cableCode || '-')}</span>
-                ${desc ? `<span class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-[260px]" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>` : ''}
+                ${desc ? `<span class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-full sm:max-w-[260px]" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>` : ''}
               </div>
-              ${item.note ? `<div class="text-[11px] text-slate-400 truncate mt-0.5" title="${escapeHtml(item.note)}">${escapeHtml(item.note)}</div>` : ''}
+              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-400">
+                ${receiver ? `<span class="font-semibold text-slate-600 dark:text-slate-300">👤 ${escapeHtml(receiver)}</span>` : ''}
+                ${item.note ? `<span class="truncate max-w-[240px]" title="${escapeHtml(item.note)}">• ${escapeHtml(item.note)}</span>` : ''}
+              </div>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              ${(item.hasPhoto || item.photoUrl) ? (item.photoUrl
-                ? `<button type="button" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="inline-flex items-center gap-1 pr-2 pl-0.5 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors" title="Xem ảnh nhận cáp (Cloudinary)"><img src="${escapeHtml(getCloudinaryThumbUrl(item.photoUrl))}" alt="" class="w-5 h-5 rounded object-cover" loading="lazy" /><span>Ảnh</span></button>`
-                : `<button type="button" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors" title="Xem ảnh nhận cáp">📷 Ảnh</button>`) : ''}
-              <span class="font-mono font-extrabold text-emerald-600 dark:text-emerald-400">+${Number(item.totalMeters || 0).toLocaleString()} m</span>
-              <button type="button" onclick="editStock('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa đợt nhận / thêm ảnh">✏️</button>
-              <button type="button" onclick="deleteStock('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa đợt nhận">🗑️</button>
+            <div class="flex items-center justify-between sm:justify-end gap-2 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-200/50 dark:border-slate-700/50 shrink-0">
+              <div class="flex items-center gap-1.5">
+                ${(item.hasPhoto || item.photoUrl) ? (item.photoUrl
+                  ? `<button type="button" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="inline-flex items-center gap-1 pr-2 pl-0.5 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors" title="Xem ảnh nhận cáp (Cloudinary)"><img src="${escapeHtml(getCloudinaryThumbUrl(item.photoUrl))}" alt="" class="w-5 h-5 rounded object-cover" loading="lazy" /><span>Ảnh</span></button>`
+                  : `<button type="button" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors" title="Xem ảnh nhận cáp">📷 Ảnh</button>`) : ''}
+                <span class="font-mono font-extrabold text-emerald-600 dark:text-emerald-400 text-sm sm:text-xs">+${Number(item.totalMeters || 0).toLocaleString()} m</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="editStock('${escapeHtml(item.id)}')" class="p-1.5 sm:p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa đợt nhận / thêm ảnh">✏️</button>
+                <button type="button" onclick="deleteStock('${escapeHtml(item.id)}')" class="p-1.5 sm:p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa đợt nhận">🗑️</button>
+              </div>
             </div>
           </div>
         `;
@@ -1812,8 +1829,8 @@
       const imgEl = document.getElementById('photoViewerImg');
       const dlEl = document.getElementById('photoViewerDownload');
 
-      if (titleEl) titleEl.textContent = item ? `Ảnh nhận cáp: ${item.lotId} (${item.cableCode})` : 'Ảnh Nhận Cáp';
-      if (subEl) subEl.textContent = item ? `${Number(item.totalMeters || 0).toLocaleString()} m • Ngày ${formatStockDateVN(item.date)}${item.note ? ' • ' + item.note : ''}` : '';
+      if (titleEl) titleEl.textContent = item ? `Ảnh nhận cáp: ${item.cableCode}` : 'Ảnh Nhận Cáp';
+      if (subEl) subEl.textContent = item ? `${Number(item.totalMeters || 0).toLocaleString()} m • Ngày ${formatStockDateVN(item.date)}${item.receiver ? ' • 👤 ' + item.receiver : ''}${item.note ? ' • ' + item.note : ''}` : '';
       if (loadingEl) { loadingEl.textContent = '⏳ Đang tải ảnh...'; loadingEl.classList.remove('hidden'); }
       if (imgEl) { imgEl.src = ''; imgEl.classList.add('hidden'); }
       if (dlEl) dlEl.classList.add('hidden');
@@ -1952,6 +1969,7 @@
           if (cEl && (!isAuto || !cEl.value.trim())) {
             cEl.value = detectedCode;
             updateCableDescPreview(cableInputId, descElId);
+            syncCableClearBtn(isModal ? 'modal' : 'quick');
             filled.push(`Mã ${detectedCode}`);
           }
         }
@@ -1979,6 +1997,125 @@
       }
     }
 
+    // ==========================================
+    // CUSTOM SEARCHABLE CABLE COMBOBOX (CHỈ HIỆN MÃ CÁP, ĐẸP TRÊN PC & MOBILE)
+    // ==========================================
+    function getCableComboRefs(target) {
+      if (target === 'modal') {
+        return {
+          input: document.getElementById('inputStockCableCodeSelect'),
+          menu: document.getElementById('modalStockCableMenu'),
+          descId: 'modalStockCableDesc',
+          clearBtn: document.getElementById('btnClearModalCable')
+        };
+      }
+      return {
+        input: document.getElementById('quickReceiveCable'),
+        menu: document.getElementById('quickReceiveCableMenu'),
+        descId: 'quickReceiveCableDesc',
+        clearBtn: document.getElementById('btnClearQuickCable')
+      };
+    }
+
+    function syncCableClearBtn(target) {
+      const { input, clearBtn } = getCableComboRefs(target);
+      if (clearBtn) clearBtn.classList.toggle('hidden', !(input && input.value.trim()));
+    }
+
+    function renderCableComboMenu(target, query = '') {
+      const { input, menu } = getCableComboRefs(target);
+      if (!menu) return;
+      const q = String(query || '').trim().toLowerCase();
+      const currentVal = String(input?.value || '').trim().toLowerCase();
+      const list = (AppState.cableCatalog || []).filter(c => {
+        if (!q) return true;
+        return String(c.code || '').toLowerCase().includes(q) || String(c.name || '').toLowerCase().includes(q);
+      });
+
+      if (list.length === 0) {
+        menu.innerHTML = `<div class="px-3 py-2.5 text-xs text-slate-400 text-center">Không thấy mã khớp — có thể giữ nguyên mã bạn vừa gõ</div>`;
+        return;
+      }
+
+      menu.innerHTML = list.slice(0, 120).map(c => {
+        const code = String(c.code || '');
+        const isSel = code.toLowerCase() === currentVal;
+        return `
+          <button type="button" onmousedown="event.preventDefault()" onclick="selectCableCombo('${target}', '${escapeHtml(code).replace(/'/g, '&#39;')}')"
+            class="cable-combo-item ${isSel ? 'is-selected' : ''} w-full text-left px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer font-mono text-xs font-bold">
+            <span class="truncate">${escapeHtml(code)}</span>
+            ${isSel ? '<span class="text-xs shrink-0">✓</span>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function openCableCombo(target) {
+      closeAllCableCombos(target);
+      const { input, menu } = getCableComboRefs(target);
+      if (!menu) return;
+      renderCableComboMenu(target, input?.value || '');
+      menu.classList.remove('hidden');
+      syncCableClearBtn(target);
+    }
+
+    function toggleCableCombo(target) {
+      const { menu } = getCableComboRefs(target);
+      if (!menu) return;
+      if (menu.classList.contains('hidden')) openCableCombo(target);
+      else menu.classList.add('hidden');
+    }
+
+    function filterCableCombo(target) {
+      const { input, menu, descId } = getCableComboRefs(target);
+      updateCableDescPreview(input?.id, descId);
+      syncCableClearBtn(target);
+      if (menu) {
+        renderCableComboMenu(target, input?.value || '');
+        menu.classList.remove('hidden');
+      }
+    }
+
+    function selectCableCombo(target, code) {
+      const { input, menu, descId } = getCableComboRefs(target);
+      if (input) input.value = code;
+      updateCableDescPreview(input?.id, descId);
+      syncCableClearBtn(target);
+      if (menu) menu.classList.add('hidden');
+    }
+
+    function clearCableCombo(target) {
+      const { input, descId } = getCableComboRefs(target);
+      if (input) {
+        input.value = '';
+        input.focus();
+      }
+      updateCableDescPreview(input?.id, descId);
+      syncCableClearBtn(target);
+      openCableCombo(target);
+    }
+
+    function closeAllCableCombos(exceptTarget = null) {
+      ['quick', 'modal'].forEach(t => {
+        if (t === exceptTarget) return;
+        const { menu } = getCableComboRefs(t);
+        if (menu) menu.classList.add('hidden');
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-cable-combo]')) {
+        closeAllCableCombos();
+      }
+    });
+
+    window.getDefaultReceiverName = getDefaultReceiverName;
+    window.openCableCombo = openCableCombo;
+    window.toggleCableCombo = toggleCableCombo;
+    window.filterCableCombo = filterCableCombo;
+    window.selectCableCombo = selectCableCombo;
+    window.clearCableCombo = clearCableCombo;
+    window.syncCableClearBtn = syncCableClearBtn;
     window.scanStockPhotoWithAI = scanStockPhotoWithAI;
     window.updateCableDescPreview = updateCableDescPreview;
     window.onQuickReceivePhotoSelect = onQuickReceivePhotoSelect;

@@ -207,6 +207,10 @@
       if (quickDate && !quickDate.value && typeof getLocalTodayISO === 'function') {
         quickDate.value = getLocalTodayISO();
       }
+      const quickRec = document.getElementById('quickReceiveReceiver');
+      if (quickRec && !quickRec.value && typeof getDefaultReceiverName === 'function') {
+        quickRec.value = getDefaultReceiverName();
+      }
       if (typeof renderStockCompareTable === 'function') renderStockCompareTable();
       if (typeof renderDailyReceiveList === 'function') renderDailyReceiveList();
       if (typeof renderWoBomListTable === 'function') renderWoBomListTable();
