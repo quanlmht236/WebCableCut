@@ -15,7 +15,7 @@
       if (typeof updateCableDescPreview === 'function') updateCableDescPreview('inputStockCableCodeSelect', 'modalStockCableDesc');
       if (typeof syncCableClearBtn === 'function') syncCableClearBtn('modal');
       document.getElementById('inputStockMeters').value = '';
-      document.getElementById('inputStockDate').value = typeof getLocalTodayISO === 'function' ? getLocalTodayISO() : new Date().toISOString().split('T')[0];
+      document.getElementById('inputStockDate').value = typeof getLocalNowDateTimeISO === 'function' ? getLocalNowDateTimeISO() : '';
       const recEl = document.getElementById('inputStockReceiver');
       if (recEl) recEl.value = getDefaultReceiverName();
       document.getElementById('inputStockNote').value = '';
@@ -31,7 +31,7 @@
       if (typeof updateCableDescPreview === 'function') updateCableDescPreview('inputStockCableCodeSelect', 'modalStockCableDesc');
       if (typeof syncCableClearBtn === 'function') syncCableClearBtn('modal');
       document.getElementById('inputStockMeters').value = s.totalMeters;
-      document.getElementById('inputStockDate').value = s.date || '';
+      document.getElementById('inputStockDate').value = s.receivedAt || (s.date ? `${s.date}T08:00` : (typeof getLocalNowDateTimeISO === 'function' ? getLocalNowDateTimeISO() : ''));
       const recEl = document.getElementById('inputStockReceiver');
       if (recEl) recEl.value = s.receiver || getDefaultReceiverName();
       document.getElementById('inputStockNote').value = s.note || '';
@@ -76,7 +76,9 @@
       const id = document.getElementById('editStockId').value;
       const code = (document.getElementById('inputStockCableCodeSelect')?.value || '').trim();
       const meters = Number(document.getElementById('inputStockMeters').value);
-      const date = document.getElementById('inputStockDate').value || (typeof getLocalTodayISO === 'function' ? getLocalTodayISO() : new Date().toISOString().split('T')[0]);
+      const rawDateTime = document.getElementById('inputStockDate').value || (typeof getLocalNowDateTimeISO === 'function' ? getLocalNowDateTimeISO() : '');
+      const date = extractDateOnly(rawDateTime) || getLocalTodayISO();
+      const receivedAt = rawDateTime.includes('T') ? rawDateTime : `${date}T${getLocalNowTimeHM()}`;
       const receiver = (document.getElementById('inputStockReceiver')?.value || '').trim() || getDefaultReceiverName();
       const note = document.getElementById('inputStockNote').value.trim();
       if (!code || !meters || meters <= 0) { alert('Vui lòng chọn mã cáp và nhập số mét hợp lệ!'); return; }
@@ -106,7 +108,7 @@
               }
             }
           }
-          AppState.stock[idx] = { ...AppState.stock[idx], lotId: lot, cableCode: code, totalMeters: meters, date, receiver, note, hasPhoto, photoUrl, photoPublicId };
+          AppState.stock[idx] = { ...AppState.stock[idx], lotId: lot, cableCode: code, totalMeters: meters, date, receivedAt, receiver, note, hasPhoto, photoUrl, photoPublicId };
           showToast(`Đã cập nhật đợt nhận ${code}`, '✓');
         }
       } else {
@@ -121,7 +123,7 @@
             photoPublicId = res.photoPublicId || '';
           }
         }
-        AppState.stock.push({ id: targetId, lotId: autoLot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, receiver, note, hasPhoto, photoUrl, photoPublicId });
+        AppState.stock.push({ id: targetId, lotId: autoLot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, receivedAt, receiver, note, hasPhoto, photoUrl, photoPublicId });
         showToast(`Đã ghi nhận +${meters.toLocaleString()}m cáp ${code}`, '✓');
       }
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(null);
@@ -1000,6 +1002,29 @@
       return `${y}-${m}-${d}`;
     }
 
+    function getLocalNowTimeHM() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function getLocalNowDateTimeISO() {
+      return `${getLocalTodayISO()}T${getLocalNowTimeHM()}`;
+    }
+
+    function extractDateOnly(val) {
+      if (!val) return '';
+      const s = String(val).trim();
+      const idx = s.indexOf('T');
+      return idx >= 0 ? s.slice(0, idx) : s.slice(0, 10);
+    }
+
+    function extractTimeOnly(val) {
+      if (!val) return '';
+      const s = String(val).trim();
+      const idx = s.indexOf('T');
+      return idx >= 0 ? s.slice(idx + 1, idx + 6) : '';
+    }
+
     function formatStockDateVN(isoDate) {
       if (!isoDate) return 'Chưa rõ ngày';
       const parts = String(isoDate).split('-');
@@ -1024,7 +1049,9 @@
 
     async function quickAddDailyCableReceive(e) {
       if (e && e.preventDefault) e.preventDefault();
-      const date = document.getElementById('quickReceiveDate')?.value || getLocalTodayISO();
+      const rawDateTime = document.getElementById('quickReceiveDate')?.value || getLocalNowDateTimeISO();
+      const date = extractDateOnly(rawDateTime) || getLocalTodayISO();
+      const receivedAt = rawDateTime.includes('T') ? rawDateTime : `${date}T${getLocalNowTimeHM()}`;
       const code = (document.getElementById('quickReceiveCable')?.value || '').trim();
       const meters = Number(document.getElementById('quickReceiveMeters')?.value);
       const receiver = (document.getElementById('quickReceiveReceiver')?.value || '').trim() || getDefaultReceiverName();
@@ -1062,6 +1089,7 @@
         totalMeters: Math.round(meters * 10) / 10,
         allocatedMeters: 0,
         date,
+        receivedAt,
         receiver,
         note: note || '',
         hasPhoto,
@@ -1069,8 +1097,10 @@
         photoPublicId
       });
 
+      const dateEl = document.getElementById('quickReceiveDate');
       const metersEl = document.getElementById('quickReceiveMeters');
       const noteEl = document.getElementById('quickReceiveNote');
+      if (dateEl) dateEl.value = getLocalNowDateTimeISO();
       if (metersEl) metersEl.value = '';
       if (noteEl) noteEl.value = '';
       clearQuickReceivePhoto();
@@ -1419,17 +1449,19 @@
       const sortedDates = Array.from(groups.keys()).sort((a, b) => b.localeCompare(a));
 
       container.innerHTML = sortedDates.map(dateKey => {
-        const dayItems = groups.get(dateKey);
+        const dayItems = [...groups.get(dateKey)].sort((a, b) => String(b.receivedAt || b.id || '').localeCompare(String(a.receivedAt || a.id || '')));
         const dayTotal = Math.round(dayItems.reduce((sum, x) => sum + Number(x.totalMeters || 0), 0) * 10) / 10;
         const label = dateKey === '0000-00-00' ? 'Chưa rõ ngày' : formatStockDateVN(dateKey);
         const isToday = dateKey === todayISO;
         const rowsHtml = dayItems.map(item => {
           const desc = catalogMap.get(String(item.cableCode || '').toLowerCase()) || '';
           const receiver = (item.receiver || '').trim();
+          const timeHM = extractTimeOnly(item.receivedAt || item.date);
           return `
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/80 dark:bg-slate-900/50 text-xs">
             <div class="min-w-0 flex-1 space-y-1">
               <div class="flex flex-wrap items-center gap-1.5">
+                ${timeHM ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono font-bold text-[10px]">🕒 ${escapeHtml(timeHM)}</span>` : ''}
                 <span class="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300 font-mono font-bold text-[11px]">${escapeHtml(item.cableCode || '-')}</span>
                 ${desc ? `<span class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-full sm:max-w-[260px]" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>` : ''}
               </div>
@@ -1507,6 +1539,7 @@
     }
 
     window.getLocalTodayISO = getLocalTodayISO;
+    window.getLocalNowDateTimeISO = getLocalNowDateTimeISO;
     window.onStockDateFilterChange = onStockDateFilterChange;
     window.quickAddDailyCableReceive = quickAddDailyCableReceive;
     window.setWoBomInputMode = setWoBomInputMode;
@@ -1829,8 +1862,9 @@
       const imgEl = document.getElementById('photoViewerImg');
       const dlEl = document.getElementById('photoViewerDownload');
 
+      const timeHM = item ? extractTimeOnly(item.receivedAt || item.date) : '';
       if (titleEl) titleEl.textContent = item ? `Ảnh nhận cáp: ${item.cableCode}` : 'Ảnh Nhận Cáp';
-      if (subEl) subEl.textContent = item ? `${Number(item.totalMeters || 0).toLocaleString()} m • Ngày ${formatStockDateVN(item.date)}${item.receiver ? ' • 👤 ' + item.receiver : ''}${item.note ? ' • ' + item.note : ''}` : '';
+      if (subEl) subEl.textContent = item ? `${Number(item.totalMeters || 0).toLocaleString()} m • ${formatStockDateVN(item.date)}${timeHM ? ' ' + timeHM : ''}${item.receiver ? ' • 👤 ' + item.receiver : ''}${item.note ? ' • ' + item.note : ''}` : '';
       if (loadingEl) { loadingEl.textContent = '⏳ Đang tải ảnh...'; loadingEl.classList.remove('hidden'); }
       if (imgEl) { imgEl.src = ''; imgEl.classList.add('hidden'); }
       if (dlEl) dlEl.classList.add('hidden');

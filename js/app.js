@@ -204,8 +204,8 @@
 
     function renderStock() {
       const quickDate = document.getElementById('quickReceiveDate');
-      if (quickDate && !quickDate.value && typeof getLocalTodayISO === 'function') {
-        quickDate.value = getLocalTodayISO();
+      if (quickDate && !quickDate.value && typeof getLocalNowDateTimeISO === 'function') {
+        quickDate.value = getLocalNowDateTimeISO();
       }
       const quickRec = document.getElementById('quickReceiveReceiver');
       if (quickRec && !quickRec.value && typeof getDefaultReceiverName === 'function') {
