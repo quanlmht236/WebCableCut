@@ -657,3 +657,48 @@
       color: #7dd3fc;
     }
 
+    /* PERFORMANCE: REMOVE EXPENSIVE BACKDROP BLUR ON LARGE SCROLLABLE TABLES */
+    html:not(.dark) main .bg-white.no-glass-blur {
+      background: rgba(255, 255, 255, 0.9) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    html.dark .bg-white.no-glass-blur {
+      background: rgba(15, 23, 42, 0.84) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    /* SMOOTH GPU-ONLY ROSTER INTERACTIONS */
+    #rosterTableContainer {
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    .roster-cell-btn {
+      contain: layout style;
+      transition: transform 80ms cubic-bezier(0.22, 1, 0.36, 1), background-color 90ms ease, border-color 90ms ease;
+    }
+    .roster-cell-btn.cursor-pointer:hover {
+      transform: scale(1.03);
+    }
+    .roster-cell-btn.cursor-pointer:active {
+      transform: scale(0.95);
+    }
+    .roster-dow-btn {
+      min-width: 54px;
+      height: 28px;
+      padding: 0 6px;
+      contain: layout style;
+      transition: transform 80ms cubic-bezier(0.22, 1, 0.36, 1), background-color 110ms ease, color 110ms ease;
+    }
+    .roster-dow-btn:active {
+      transform: scale(0.93);
+    }
+    .roster-brush-btn {
+      contain: layout style;
+      transition: transform 90ms cubic-bezier(0.22, 1, 0.36, 1), opacity 100ms ease, box-shadow 100ms ease;
+    }
+    .roster-brush-btn:active {
+      transform: scale(0.96);
+    }
+

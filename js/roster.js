@@ -45,6 +45,46 @@
   let _paintDirty = false;
   let _paintVisited = new Set();
   let _handledByMouseDown = false;
+  let _rosterSaveTimer = null;
+  let _rosterSavePending = false;
+  let _pendingRosterRender = false;
+  let _rosterSearchTimer = null;
+  let _paintTouchedStaff = new Set();
+  let _paintTouchedDates = new Set();
+  let _lastRenderedStructureKey = '';
+  let _lastGroupDropdownSig = '';
+  let _rosterCellBtnMap = new Map();
+  let _rosterRowSumMap = new Map();
+  let _rosterColSumMap = new Map();
+  let _rosterGrandOtEl = null;
+
+  function flushRosterSave() {
+    if (_rosterSaveTimer) {
+      clearTimeout(_rosterSaveTimer);
+      _rosterSaveTimer = null;
+    }
+    if (!_rosterSavePending) return;
+    _rosterSavePending = false;
+    saveState(true);
+  }
+
+  function scheduleRosterSave(delayMs = 450) {
+    _rosterSavePending = true;
+    if (_rosterSaveTimer) clearTimeout(_rosterSaveTimer);
+    _rosterSaveTimer = setTimeout(flushRosterSave, delayMs);
+  }
+
+  function onRosterSearchInput() {
+    clearTimeout(_rosterSearchTimer);
+    _rosterSearchTimer = setTimeout(() => renderRoster(), 120);
+  }
+
+  window.addEventListener('beforeunload', () => {
+    if (_rosterSavePending) flushRosterSave();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && _rosterSavePending) flushRosterSave();
+  });
 
   window.addEventListener('mouseup', () => {
     if (_isPaintingRoster) {
@@ -52,7 +92,14 @@
       _paintVisited.clear();
       if (_paintDirty) {
         _paintDirty = false;
-        saveState(true);
+        refreshRosterSummaries(_paintTouchedStaff, _paintTouchedDates);
+        _paintTouchedStaff.clear();
+        _paintTouchedDates.clear();
+        scheduleRosterSave();
+      }
+      if (_pendingRosterRender) {
+        _pendingRosterRender = false;
+        renderRoster();
       }
     }
   });
@@ -221,25 +268,26 @@
       const dow = Number(btn.getAttribute('data-dow'));
       const mode = rosterTargetDays.get(dow) || 'NONE';
       const dayLabel = dayLabels[dow] || '';
+      const layoutCls = 'roster-dow-btn inline-flex items-center justify-center rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap select-none';
       if (mode === 'NORMAL') {
         btn.textContent = dayLabel;
-        btn.className = `roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all shadow-2xs ${dow === 0 ? 'bg-rose-500 text-white' : 'bg-blue-600 text-white'}`;
+        btn.className = `${layoutCls} shadow-2xs ${dow === 0 ? 'bg-rose-500 text-white' : 'bg-blue-600 text-white'}`;
         btn.title = `${dayLabel}: Ca thường (bấm: +2h OT)`;
       } else if (mode === 'OT2') {
         btn.innerHTML = `${dayLabel}<span class="ml-0.5 text-[9px] opacity-95">+2</span>`;
-        btn.className = 'roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all shadow-2xs bg-amber-500 text-white';
+        btn.className = `${layoutCls} shadow-2xs bg-amber-500 text-white`;
         btn.title = `${dayLabel}: +2h OT (bấm: +4h OT)`;
       } else if (mode === 'OT4') {
         btn.innerHTML = `${dayLabel}<span class="ml-0.5 text-[9px] opacity-95">+4</span>`;
-        btn.className = 'roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all shadow-2xs bg-orange-600 text-white';
+        btn.className = `${layoutCls} shadow-2xs bg-orange-600 text-white`;
         btn.title = `${dayLabel}: +4h OT (bấm: OFF)`;
       } else if (mode === 'OFF') {
         btn.innerHTML = `${dayLabel}<span class="ml-0.5 text-[9px] opacity-90">OFF</span>`;
-        btn.className = 'roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all shadow-2xs bg-slate-600 text-white';
+        btn.className = `${layoutCls} shadow-2xs bg-slate-600 text-white`;
         btn.title = `${dayLabel}: OFF (bấm: Bỏ chọn)`;
       } else {
         btn.textContent = dayLabel;
-        btn.className = `roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${dow === 0 ? 'text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/60'}`;
+        btn.className = `${layoutCls} ${dow === 0 ? 'text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/60'}`;
         btn.title = `${dayLabel}: Bỏ chọn (bấm: Chọn ca)`;
       }
     });
@@ -308,49 +356,89 @@
     setKpi('kpiRosterOtHours', `${Math.round(todayCounts.OT_H * 10) / 10}h`);
   }
 
-  function patchRosterCellDom(dateISO, staffCode) {
-    const btn = document.querySelector(`[data-roster-cell="${dateISO}|${staffCode}"]`);
-    const raw = getRosterShift(dateISO, staffCode);
+  function getRosterCellClass(info, ot, admin) {
+    const baseCls = 'roster-cell-btn w-full min-h-[34px] px-1 py-0.5 rounded-lg border text-[11px] font-mono font-extrabold leading-tight';
+    const cursorCls = admin ? 'cursor-pointer select-none' : 'cursor-default';
+    const stateCls = info
+      ? info.cellCls
+      : 'border-dashed border-slate-200/80 dark:border-slate-700/60 text-slate-300 dark:text-slate-600 hover:border-blue-400';
+    return `${baseCls} ${cursorCls} ${stateCls} ${ot > 0 ? 'ring-1 ring-orange-400/80' : ''}`;
+  }
+
+  function getRosterCellInnerHtml(info, ot) {
+    return `<span>${info ? info.short : '·'}</span>${ot > 0 ? `<span class="block text-[9px] leading-tight font-extrabold text-orange-600 dark:text-orange-300">+${ot}h</span>` : ''}`;
+  }
+
+  function applyCellButtonDom(btn, raw, admin) {
     const { shift: sc, ot } = parseRosterCell(raw);
     const info = sc ? SHIFT_MAP[sc] : null;
-    if (btn) {
-      const baseCls = 'w-full min-h-[34px] px-1 py-0.5 rounded-lg border text-[11px] font-mono font-extrabold leading-tight transition-all cursor-pointer hover:scale-[1.04] active:scale-95';
-      const stateCls = info ? info.cellCls : 'border-dashed border-slate-200/80 dark:border-slate-700/60 text-slate-300 dark:text-slate-600 hover:border-blue-400';
-      btn.className = `${baseCls} ${stateCls} ${ot > 0 ? 'ring-1 ring-orange-400/80' : ''}`;
-      btn.innerHTML = `<span>${info ? info.short : '·'}</span>${ot > 0 ? `<span class="block text-[9px] leading-tight font-extrabold text-orange-600 dark:text-orange-300">+${ot}h</span>` : ''}`;
+    btn.className = getRosterCellClass(info, ot, admin);
+    btn.innerHTML = getRosterCellInnerHtml(info, ot);
+    btn.setAttribute('data-roster-val', raw || '');
+    const baseTitle = btn.getAttribute('data-base-title');
+    if (baseTitle) {
+      btn.title = `${baseTitle}${info ? ' • ' + info.label : ''}${ot > 0 ? ' • Tăng ca +' + ot + 'h' : ''}`;
     }
+  }
 
-    // Cập nhật cột tổng Công/OT của đúng dòng nhân viên đó
+  function patchRosterCellOnly(dateISO, staffCode) {
+    const key = `${dateISO}|${staffCode}`;
+    const btn = _rosterCellBtnMap.get(key) || document.querySelector(`[data-roster-cell="${key}"]`);
+    if (!btn) return;
+    applyCellButtonDom(btn, getRosterShift(dateISO, staffCode), isRosterAdmin());
+  }
+
+  function refreshRosterSummaries(affectedStaffCodes = null, affectedDateISOs = null) {
     const { dates } = getActiveDates();
-    const rowSumEl = document.querySelector(`[data-roster-rowsum="${staffCode}"]`);
-    if (rowSumEl) {
+    const staff = getFilteredStaff();
+
+    // Cập nhật tổng Công/OT của các dòng nhân viên bị ảnh hưởng (hoặc toàn bộ dòng đang hiển thị)
+    const targetStaffCodes = affectedStaffCodes ? new Set(affectedStaffCodes) : null;
+    staff.forEach(m => {
+      if (targetStaffCodes && !targetStaffCodes.has(m.code)) return;
+      const rowSumEl = _rosterRowSumMap.get(m.code) || document.querySelector(`[data-roster-rowsum="${m.code}"]`);
+      if (!rowSumEl) return;
       let workDays = 0;
       let totalOt = 0;
       dates.forEach(d => {
-        const parsed = parseRosterCell(getRosterShift(d.iso, staffCode));
+        const parsed = parseRosterCell(getRosterShift(d.iso, m.code));
         if (parsed.shift && parsed.shift !== 'OFF' && parsed.shift !== 'P') workDays++;
         totalOt += parsed.ot;
       });
       const otR = Math.round(totalOt * 10) / 10;
       rowSumEl.innerHTML = `<div><span class="font-extrabold text-slate-900 dark:text-white">${workDays}</span><span class="text-[10px] text-slate-400">n</span></div>${otR > 0 ? `<div class="text-[10px] font-extrabold text-orange-600 dark:text-orange-300">⚡${otR}h</div>` : ''}`;
-    }
-
-    // Cập nhật tổng quân số + OT của đúng cột ngày đó ở tfoot
-    const staff = getFilteredStaff();
-    ['C1', 'C2', 'C3', 'HC'].forEach(code => {
-      const td = document.querySelector(`[data-roster-colsum="${code}|${dateISO}"]`);
-      if (!td) return;
-      const cnt = staff.reduce((sum, m) => sum + (parseRosterCell(getRosterShift(dateISO, m.code)).shift === code ? 1 : 0), 0);
-      td.textContent = cnt;
-      td.className = `px-1 py-1.5 text-center font-mono text-[11px] font-extrabold border-l border-slate-200/70 dark:border-slate-700/70 ${cnt > 0 ? '' : 'text-slate-300 dark:text-slate-600'}`;
     });
-    const otTd = document.querySelector(`[data-roster-colsum="OT|${dateISO}"]`);
-    if (otTd) {
-      const h = Math.round(staff.reduce((sum, m) => sum + parseRosterCell(getRosterShift(dateISO, m.code)).ot, 0) * 10) / 10;
-      otTd.textContent = h > 0 ? `${h}h` : '0';
-      otTd.className = `px-1 py-1.5 text-center font-mono text-[11px] font-extrabold border-l border-slate-200/70 dark:border-slate-700/70 ${h > 0 ? 'text-orange-600 dark:text-orange-300' : 'text-slate-300 dark:text-slate-600'}`;
-    }
-    const grandOtTd = document.getElementById('rosterGrandOtCell');
+
+    // Cập nhật tổng quân số + OT của các cột ngày bị ảnh hưởng (hoặc toàn bộ cột đang hiển thị)
+    const targetDates = affectedDateISOs ? new Set(affectedDateISOs) : null;
+    const baseColCls = 'px-1 py-1.5 text-center font-mono text-[11px] font-extrabold border-l border-slate-200/70 dark:border-slate-700/70';
+    dates.forEach(d => {
+      if (targetDates && !targetDates.has(d.iso)) return;
+      const counts = { C1: 0, C2: 0, C3: 0, HC: 0 };
+      let otSum = 0;
+      staff.forEach(m => {
+        const parsed = parseRosterCell(getRosterShift(d.iso, m.code));
+        if (parsed.shift in counts) counts[parsed.shift]++;
+        otSum += parsed.ot;
+      });
+      ['C1', 'C2', 'C3', 'HC'].forEach(code => {
+        const key = `${code}|${d.iso}`;
+        const td = _rosterColSumMap.get(key) || document.querySelector(`[data-roster-colsum="${key}"]`);
+        if (!td) return;
+        const cnt = counts[code];
+        td.textContent = cnt;
+        td.className = `${baseColCls} ${cnt > 0 ? '' : 'text-slate-300 dark:text-slate-600'}`;
+      });
+      const otKey = `OT|${d.iso}`;
+      const otTd = _rosterColSumMap.get(otKey) || document.querySelector(`[data-roster-colsum="${otKey}"]`);
+      if (otTd) {
+        const h = Math.round(otSum * 10) / 10;
+        otTd.textContent = h > 0 ? `${h}h` : '0';
+        otTd.className = `${baseColCls} ${h > 0 ? 'text-orange-600 dark:text-orange-300' : 'text-slate-300 dark:text-slate-600'}`;
+      }
+    });
+
+    const grandOtTd = _rosterGrandOtEl || document.getElementById('rosterGrandOtCell');
     if (grandOtTd) {
       let grand = 0;
       dates.forEach(d => {
@@ -400,9 +488,15 @@
     }
 
     setRosterShiftValue(dateISO, staffCode, next);
-    patchRosterCellDom(dateISO, staffCode);
-    if (deferSave) _paintDirty = true;
-    else saveState(true);
+    patchRosterCellOnly(dateISO, staffCode);
+    if (deferSave) {
+      _paintDirty = true;
+      _paintTouchedStaff.add(staffCode);
+      _paintTouchedDates.add(dateISO);
+    } else {
+      refreshRosterSummaries([staffCode], [dateISO]);
+      scheduleRosterSave();
+    }
   }
 
   function onRosterCellMouseDown(e, dateISO, staffCode) {
@@ -411,10 +505,13 @@
     _handledByMouseDown = true;
     if (rosterActiveBrush === 'OT_CUSTOM') {
       applyBrushToCell(dateISO, staffCode, false);
+      setTimeout(() => { _handledByMouseDown = false; }, 0);
       return;
     }
     _isPaintingRoster = true;
     _paintVisited.clear();
+    _paintTouchedStaff.clear();
+    _paintTouchedDates.clear();
     _paintVisited.add(`${dateISO}|${staffCode}`);
     applyBrushToCell(dateISO, staffCode, true);
   }
@@ -452,14 +549,19 @@
       shift = rosterActiveBrush;
     }
 
+    const touchedDates = [];
     dates.forEach(d => {
       const dayMode = targetMap.get(d.dow);
       if (!dayMode) return;
       const nextVal = computeCellForDayMode(dayMode, shift, defaultOt, getRosterShift(d.iso, staffCode));
       setRosterShiftValue(d.iso, staffCode, nextVal);
-      patchRosterCellDom(d.iso, staffCode);
+      patchRosterCellOnly(d.iso, staffCode);
+      touchedDates.push(d.iso);
     });
-    saveState(true);
+    if (touchedDates.length > 0) {
+      refreshRosterSummaries([staffCode], touchedDates);
+      scheduleRosterSave();
+    }
     if (shift === 'KEEP_OT') {
       showToast(`Đã gắn +${defaultOt}h OT cho ${staffCode} theo các ngày đã chọn`, '⚡');
     } else {
@@ -493,16 +595,22 @@
       })
       .join(', ');
 
+    const touchedDates = [];
+    const memberCodes = members.map(m => m.code);
     dates.forEach(d => {
       const dayMode = rosterTargetDays.get(d.dow);
       if (!dayMode) return;
+      touchedDates.push(d.iso);
       members.forEach(m => {
         const nextVal = computeCellForDayMode(dayMode, shift, otHours, getRosterShift(d.iso, m.code));
         setRosterShiftValue(d.iso, m.code, nextVal);
-        patchRosterCellDom(d.iso, m.code);
+        patchRosterCellOnly(d.iso, m.code);
       });
     });
-    saveState(true);
+    if (touchedDates.length > 0) {
+      refreshRosterSummaries(memberCodes, touchedDates);
+      scheduleRosterSave();
+    }
     const label = shift === 'KEEP_OT'
       ? (otHours > 0 ? `gắn +${otHours}h OT (giữ nguyên ca)` : 'xóa OT (giữ nguyên ca)')
       : (shift ? formatRosterCell(shift, otHours) : 'Xóa trống');
@@ -524,10 +632,11 @@
       const val = getRosterShift(d.iso, src.code);
       members.forEach(m => {
         setRosterShiftValue(d.iso, m.code, val);
-        patchRosterCellDom(d.iso, m.code);
+        patchRosterCellOnly(d.iso, m.code);
       });
     });
-    saveState(true);
+    refreshRosterSummaries(members.map(m => m.code), dates.map(d => d.iso));
+    scheduleRosterSave();
     showToast(`Đã copy lịch của ${src.name} cho cả tổ ${src.group} (${members.length + 1} NV)!`, '📋');
   }
 
@@ -593,6 +702,8 @@
     const groupFilter = document.getElementById('rosterFilterGroup')?.value || 'ALL';
     const staff = getFilteredStaff();
     let count = 0;
+    const touchedStaff = new Set();
+    const touchedDates = new Set();
 
     for (let i = 0; i < 7; i++) {
       const prevISO = toISODate(new Date(prevMon.getFullYear(), prevMon.getMonth(), prevMon.getDate() + i));
@@ -605,7 +716,9 @@
         const nextVal = rotate ? formatRosterCell(nextShift, 0) : formatRosterCell(nextShift, prevOt);
         if (nextVal) {
           setRosterShiftValue(curISO, m.code, nextVal);
-          patchRosterCellDom(curISO, m.code);
+          patchRosterCellOnly(curISO, m.code);
+          touchedStaff.add(m.code);
+          touchedDates.add(curISO);
           count++;
         }
       });
@@ -614,7 +727,8 @@
       showToast('Tuần trước chưa có lịch ca nào để sao chép!', 'ℹ️');
       return;
     }
-    saveState(true);
+    refreshRosterSummaries(touchedStaff, touchedDates);
+    scheduleRosterSave();
     const scopeText = groupFilter === 'ALL' ? 'toàn xưởng' : `tổ ${groupFilter}`;
     showToast(rotate
       ? `Đã xoay ca (C1→C2→C3) từ tuần trước cho ${scopeText} (${count} ô)!`
@@ -674,26 +788,31 @@
   }
 
   function populateGroupDropdowns() {
-    const groups = Array.from(new Set(getStaffList().map(m => m.group).filter(Boolean)));
+    const allStaff = getStaffList();
+    const groups = Array.from(new Set(allStaff.map(m => m.group).filter(Boolean)));
+    const counts = groups.map(g => allStaff.filter(m => m.group === g).length);
+    const groupSig = `${allStaff.length}|${groups.map((g, i) => `${g}:${counts[i]}`).join(',')}`;
     const filterSel = document.getElementById('rosterFilterGroup');
-    if (filterSel) {
-      const prev = filterSel.value || 'ALL';
-      filterSel.innerHTML = '<option value="ALL">-- Tất cả tổ (' + getStaffList().length + ' NV) --</option>' +
-        groups.map(g => {
-          const cnt = getStaffList().filter(m => m.group === g).length;
-          return `<option value="${escapeHtml(g)}">${escapeHtml(g)} (${cnt} NV)</option>`;
-        }).join('');
-      if (Array.from(filterSel.options).some(o => o.value === prev)) filterSel.value = prev;
+    const quickSel = document.getElementById('rosterQuickGroup');
+
+    if (groupSig !== _lastGroupDropdownSig) {
+      _lastGroupDropdownSig = groupSig;
+      if (filterSel) {
+        const prev = filterSel.value || 'ALL';
+        filterSel.innerHTML = '<option value="ALL">-- Tất cả tổ (' + allStaff.length + ' NV) --</option>' +
+          groups.map((g, i) => `<option value="${escapeHtml(g)}">${escapeHtml(g)} (${counts[i]} NV)</option>`).join('');
+        if (Array.from(filterSel.options).some(o => o.value === prev)) filterSel.value = prev;
+      }
+
+      if (quickSel) {
+        const prev = quickSel.value;
+        quickSel.innerHTML = groups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+        if (prev && Array.from(quickSel.options).some(o => o.value === prev)) quickSel.value = prev;
+      }
     }
 
-    const quickSel = document.getElementById('rosterQuickGroup');
-    if (quickSel) {
-      const prev = quickSel.value;
-      quickSel.innerHTML = groups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
-      if (prev && Array.from(quickSel.options).some(o => o.value === prev)) quickSel.value = prev;
-      if (filterSel && filterSel.value !== 'ALL' && Array.from(quickSel.options).some(o => o.value === filterSel.value)) {
-        quickSel.value = filterSel.value;
-      }
+    if (quickSel && filterSel && filterSel.value !== 'ALL' && Array.from(quickSel.options).some(o => o.value === filterSel.value)) {
+      quickSel.value = filterSel.value;
     }
   }
 
@@ -720,26 +839,37 @@
   function renderRosterBrushBar() {
     const bar = document.getElementById('rosterBrushBar');
     if (!bar) return;
-    const brushes = [
-      { id: 'CYCLE', label: '👆 Bấm xoay vòng', cls: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600' },
-      ...ROSTER_SHIFTS.filter(s => s.code !== 'OT').map(s => ({ id: s.code, label: `${s.short} · ${s.label}`, cls: s.cellCls })),
-      { id: 'OT_2', label: '⚡ +2h OT', cls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-800 dark:text-orange-200 border-orange-300 dark:border-orange-500/50' },
-      { id: 'OT_4', label: '⚡ +4h OT', cls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-900 dark:text-orange-200 border-orange-400 dark:border-orange-500/60' },
-      { id: 'OT_CUSTOM', label: '⚡ OT nhập giờ', cls: 'bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-300 dark:border-orange-700' },
-      { id: '', label: '🧹 Tẩy ô', cls: 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800' }
-    ];
-    bar.innerHTML = brushes.map(b => {
-      const active = rosterActiveBrush === b.id;
-      return `
-        <button type="button" onclick="setRosterBrush('${b.id}')"
-          class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap ${b.cls} ${active ? 'ring-2 ring-blue-500 scale-[1.03] shadow-sm' : 'opacity-75 hover:opacity-100'}">
-          ${b.label}
-        </button>
-      `;
-    }).join('');
+    if (bar.dataset.initialized !== '1') {
+      const brushes = [
+        { id: 'CYCLE', label: '👆 Bấm xoay vòng', cls: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600' },
+        ...ROSTER_SHIFTS.filter(s => s.code !== 'OT').map(s => ({ id: s.code, label: `${s.short} · ${s.label}`, cls: s.cellCls })),
+        { id: 'OT_2', label: '⚡ +2h OT', cls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-800 dark:text-orange-200 border-orange-300 dark:border-orange-500/50' },
+        { id: 'OT_4', label: '⚡ +4h OT', cls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-900 dark:text-orange-200 border-orange-400 dark:border-orange-500/60' },
+        { id: 'OT_CUSTOM', label: '⚡ OT nhập giờ', cls: 'bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-300 dark:border-orange-700' },
+        { id: '', label: '🧹 Tẩy ô', cls: 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800' }
+      ];
+      bar.innerHTML = brushes.map(b => {
+        const baseCls = `roster-brush-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer whitespace-nowrap ${b.cls}`;
+        return `
+          <button type="button" data-roster-brush="${b.id}" data-base-cls="${baseCls}" onclick="setRosterBrush('${b.id}')" class="${baseCls}">
+            ${b.label}
+          </button>
+        `;
+      }).join('');
+      bar.dataset.initialized = '1';
+    }
+    bar.querySelectorAll('[data-roster-brush]').forEach(btn => {
+      const active = rosterActiveBrush === btn.getAttribute('data-roster-brush');
+      const baseCls = btn.getAttribute('data-base-cls') || '';
+      btn.className = `${baseCls} ${active ? 'ring-2 ring-blue-500 scale-[1.03] shadow-sm' : 'opacity-75 hover:opacity-100'}`;
+    });
   }
 
   function renderRoster() {
+    if (_isPaintingRoster) {
+      _pendingRosterRender = true;
+      return;
+    }
     const container = document.getElementById('rosterTableContainer');
     if (!container) return;
 
@@ -754,8 +884,8 @@
 
     const btnW = document.getElementById('btnRosterViewWeek');
     const btnM = document.getElementById('btnRosterViewMonth');
-    const activeTabCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-xs cursor-pointer transition-all';
-    const idleTabCls = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 cursor-pointer transition-all';
+    const activeTabCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-xs cursor-pointer';
+    const idleTabCls = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 cursor-pointer';
     if (btnW) btnW.className = rosterViewMode === 'week' ? activeTabCls : idleTabCls;
     if (btnM) btnM.className = rosterViewMode === 'month' ? activeTabCls : idleTabCls;
 
@@ -763,28 +893,33 @@
     const badgeEl = document.getElementById('badgeRosterCount');
     if (badgeEl) badgeEl.textContent = `${getStaffList().length} NV`;
 
-    // KPI hôm nay (đếm số người đi từng ca + tăng ca trong hôm nay)
-    const todayISO = getTodayISO();
-    const allStaff = getStaffList();
-    const todayCounts = { C1: 0, C2: 0, C3: 0, HC: 0, OT_NV: 0, OT_H: 0 };
-    allStaff.forEach(m => {
-      const { shift, ot } = parseRosterCell(getRosterShift(todayISO, m.code));
-      if (shift === 'C1') todayCounts.C1++;
-      else if (shift === 'C2') todayCounts.C2++;
-      else if (shift === 'C3') todayCounts.C3++;
-      else if (shift === 'HC') todayCounts.HC++;
-      if (ot > 0) {
-        todayCounts.OT_NV++;
-        todayCounts.OT_H += ot;
-      }
-    });
-    const setKpi = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-    setKpi('kpiRosterC1', todayCounts.C1);
-    setKpi('kpiRosterC2', todayCounts.C2);
-    setKpi('kpiRosterC3', todayCounts.C3);
-    setKpi('kpiRosterHC', todayCounts.HC);
-    setKpi('kpiRosterOtNv', todayCounts.OT_NV);
-    setKpi('kpiRosterOtHours', `${Math.round(todayCounts.OT_H * 10) / 10}h`);
+    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${admin ? 1 : 0}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}`).join(',')}`;
+    // Fast path: cập nhật in-place các ô thay đổi, không dựng lại cả bảng / không nhảy cuộn
+    if (container.firstElementChild && structureKey === _lastRenderedStructureKey && _rosterCellBtnMap.size > 0) {
+      const changedStaff = new Set();
+      const changedDates = new Set();
+      dates.forEach(d => {
+        staff.forEach(m => {
+          const btn = _rosterCellBtnMap.get(`${d.iso}|${m.code}`);
+          if (!btn) return;
+          const raw = getRosterShift(d.iso, m.code);
+          const prevRaw = btn.getAttribute('data-roster-val') || '';
+          if (raw !== prevRaw) {
+            applyCellButtonDom(btn, raw, admin);
+            changedStaff.add(m.code);
+            changedDates.add(d.iso);
+          }
+        });
+      });
+      if (changedStaff.size > 0) refreshRosterSummaries(changedStaff, changedDates);
+      else updateRosterKpisAndTotals();
+      return;
+    }
+
+    const prevScrollTop = container.scrollTop;
+    const prevScrollLeft = container.scrollLeft;
+
+    updateRosterKpisAndTotals();
 
     const isMonth = rosterViewMode === 'month';
     const cellW = isMonth ? 'min-w-[44px] w-[44px]' : 'min-w-[82px]';
@@ -822,16 +957,12 @@
             totalOt += ot;
             const info = sc ? SHIFT_MAP[sc] : null;
             const clickAttr = admin ? `onmousedown="onRosterCellMouseDown(event, '${d.iso}', '${escapeHtml(m.code)}')" onmouseenter="onRosterCellMouseEnter('${d.iso}', '${escapeHtml(m.code)}')" onclick="onRosterCellClick('${d.iso}', '${escapeHtml(m.code)}')"` : '';
-            const cursorCls = admin ? 'cursor-pointer hover:scale-[1.04] active:scale-95 select-none' : 'cursor-default';
             const sunBg = !info && d.isSunday ? 'bg-rose-50/40 dark:bg-rose-950/15' : '';
-            const otBadge = ot > 0
-              ? `<span class="block text-[9px] leading-tight font-extrabold text-orange-600 dark:text-orange-300">+${ot}h</span>`
-              : '';
+            const baseTitle = `${m.name} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}`;
+            const fullTitle = `${baseTitle}${info ? ' • ' + info.label : ''}${ot > 0 ? ' • Tăng ca +' + ot + 'h' : ''}`;
             return `
               <td class="p-1 text-center border-l border-slate-100 dark:border-slate-800/80 ${d.isToday ? 'bg-blue-50/40 dark:bg-sky-950/20' : sunBg}">
-                <button type="button" data-roster-cell="${d.iso}|${escapeHtml(m.code)}" ${clickAttr} class="w-full min-h-[34px] px-1 py-0.5 rounded-lg border text-[11px] font-mono font-extrabold leading-tight transition-all ${cursorCls} ${info ? info.cellCls : 'border-dashed border-slate-200/80 dark:border-slate-700/60 text-slate-300 dark:text-slate-600 hover:border-blue-400'} ${ot > 0 ? 'ring-1 ring-orange-400/80' : ''}" title="${escapeHtml(m.name)} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}${info ? ' • ' + info.label : ''}${ot > 0 ? ' • Tăng ca +' + ot + 'h' : ''}">
-                  <span>${info ? info.short : '·'}</span>${otBadge}
-                </button>
+                <button type="button" data-roster-cell="${d.iso}|${escapeHtml(m.code)}" data-roster-val="${escapeHtml(raw)}" data-base-title="${escapeHtml(baseTitle)}" ${clickAttr} class="${getRosterCellClass(info, ot, admin)}" title="${escapeHtml(fullTitle)}">${getRosterCellInnerHtml(info, ot)}</button>
               </td>
             `;
           }).join('');
@@ -914,6 +1045,22 @@
         <tfoot>${summaryRows}</tfoot>
       </table>
     `;
+    _lastRenderedStructureKey = structureKey;
+    _rosterCellBtnMap = new Map();
+    _rosterRowSumMap = new Map();
+    _rosterColSumMap = new Map();
+    container.querySelectorAll('[data-roster-cell]').forEach(el => {
+      _rosterCellBtnMap.set(el.getAttribute('data-roster-cell'), el);
+    });
+    container.querySelectorAll('[data-roster-rowsum]').forEach(el => {
+      _rosterRowSumMap.set(el.getAttribute('data-roster-rowsum'), el);
+    });
+    container.querySelectorAll('[data-roster-colsum]').forEach(el => {
+      _rosterColSumMap.set(el.getAttribute('data-roster-colsum'), el);
+    });
+    _rosterGrandOtEl = document.getElementById('rosterGrandOtCell');
+    container.scrollTop = prevScrollTop;
+    container.scrollLeft = prevScrollLeft;
   }
 
   // ---- QUẢN LÝ NHÂN VIÊN (THÊM / SỬA / XÓA) ----
@@ -984,6 +1131,11 @@
       list.push({ id: 'nv_' + code + '_' + Date.now(), code, name, group });
       showToast(`Đã thêm nhân viên ${code} — ${name}`, '✓');
     }
+    if (_rosterSaveTimer) {
+      clearTimeout(_rosterSaveTimer);
+      _rosterSaveTimer = null;
+    }
+    _rosterSavePending = false;
     saveState();
     closeModal('modalStaffEditor');
   }
@@ -1002,12 +1154,19 @@
     });
     if (!ok) return;
     AppState.staffList = getStaffList().filter(x => x.id !== id);
+    if (_rosterSaveTimer) {
+      clearTimeout(_rosterSaveTimer);
+      _rosterSaveTimer = null;
+    }
+    _rosterSavePending = false;
     saveState();
     closeModal('modalStaffEditor');
     showToast(`Đã xóa nhân viên ${m.code}`, '🗑️');
   }
 
   window.renderRoster = renderRoster;
+  window.onRosterSearchInput = onRosterSearchInput;
+  window.flushRosterSave = flushRosterSave;
   window.setRosterViewMode = setRosterViewMode;
   window.shiftRosterPeriod = shiftRosterPeriod;
   window.resetRosterToCurrent = resetRosterToCurrent;

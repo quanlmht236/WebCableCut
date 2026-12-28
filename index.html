@@ -23,7 +23,7 @@
   <!-- Application Config & Constants -->
   <script src="js/config.js?v=20261121_18"></script>
   <!-- Custom Stylesheet -->
-  <link rel="stylesheet" href="css/custom.css?v=20261228_1" />
+  <link rel="stylesheet" href="css/custom.css?v=20261228_2" />
 </head>
 <body class="bg-slate-50 text-slate-800 dark:bg-[#0b0f19] dark:text-slate-100 min-h-screen flex flex-col role-worker auth-locked">
   <!-- MÀN HÌNH KHÓA PIN -->
@@ -656,7 +656,7 @@
             <select id="rosterFilterGroup" onchange="onRosterFilterGroupChange()" class="flex-1 sm:flex-none px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500">
               <option value="ALL">-- Tất cả tổ --</option>
             </select>
-            <input type="text" id="rosterSearchInput" oninput="renderRoster()" placeholder="🔍 Tìm tên hoặc mã AF..." class="flex-1 sm:w-48 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500" />
+            <input type="text" id="rosterSearchInput" oninput="onRosterSearchInput()" placeholder="🔍 Tìm tên hoặc mã AF..." class="flex-1 sm:w-48 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500" />
           </div>
         </div>
 
@@ -691,13 +691,13 @@
               </select>
               <!-- Chọn các thứ áp dụng (vd chỉ chọn 3 ngày T3, T5, T7 để gắn OT) -->
               <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700" id="rosterDayPickerBar" title="Bấm từng thứ xoay vòng: Ca thường → +2h OT → +4h OT → OFF → Bỏ chọn">
-                <button type="button" data-dow="1" onclick="toggleRosterTargetDay(1)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T2</button>
-                <button type="button" data-dow="2" onclick="toggleRosterTargetDay(2)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T3</button>
-                <button type="button" data-dow="3" onclick="toggleRosterTargetDay(3)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T4</button>
-                <button type="button" data-dow="4" onclick="toggleRosterTargetDay(4)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T5</button>
-                <button type="button" data-dow="5" onclick="toggleRosterTargetDay(5)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T6</button>
-                <button type="button" data-dow="6" onclick="toggleRosterTargetDay(6)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T7</button>
-                <button type="button" data-dow="0" onclick="toggleRosterTargetDay(0)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all text-rose-500 hover:bg-rose-50">CN</button>
+                <button type="button" data-dow="1" onclick="toggleRosterTargetDay(1)" class="roster-dow-btn inline-flex items-center justify-center rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap select-none bg-blue-600 text-white">T2</button>
+                <button type="button" data-dow="2" onclick="toggleRosterTargetDay(2)" class="roster-dow-btn inline-flex items-center justify-center rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap select-none bg-blue-600 text-white">T3</button>
+                <button type="button" data-dow="3" onclick="toggleRosterTargetDay(3)" class="roster-dow-btn inline-flex items-center justify-center rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap select-none bg-blue-600 text-white">T4</button>
+                <button type="button" data-dow="4" onclick="toggleRosterTargetDay(4)" class="roster-dow-btn inline-flex items-center justify-center rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap select-none bg-blue-600 text-white">T5</button>
+                <button type="button" data-dow="5" onclick="toggleRosterTargetDay(5)" class="roster-dow-btn inline-flex items-center justify-center rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap select-none bg-blue-600 text-white">T6</button>
+                <button type="button" data-dow="6" onclick="toggleRosterTargetDay(6)" class="roster-dow-btn inline-flex items-center justify-center rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap select-none bg-blue-600 text-white">T7</button>
+                <button type="button" data-dow="0" onclick="toggleRosterTargetDay(0)" class="roster-dow-btn inline-flex items-center justify-center rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap select-none text-rose-500 hover:bg-rose-50">CN</button>
               </div>
               <button type="button" onclick="selectRosterTargetDaysPreset('t2t7')" class="px-2 py-1 rounded-lg text-[10px] font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" title="Chọn T2–T7">T2–T7</button>
               <button type="button" onclick="selectRosterTargetDaysPreset('none')" class="px-2 py-1 rounded-lg text-[10px] font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" title="Bỏ chọn hết để tự tick 2-3 ngày">Bỏ chọn</button>
@@ -718,7 +718,7 @@
       </div>
 
       <!-- BẢNG LỊCH ĐI CA -->
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div id="rosterTableCard" class="bg-white no-glass-blur rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div id="rosterTableContainer" class="overflow-x-auto max-h-[68vh] overflow-y-auto custom-scroll"></div>
       </div>
     </section>
@@ -803,7 +803,7 @@
           </button>
         </div>
       </div>
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div class="bg-white no-glass-blur rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
             <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
@@ -2856,8 +2856,8 @@
   <script src="js/sync-sheets.js?v=20261228_1"></script>
   <script src="js/stock-bom.js?v=20261228_11"></script>
   <script src="js/schedule.js?v=20261228_2"></script>
-  <script src="js/roster.js?v=20261228_6"></script>
+  <script src="js/roster.js?v=20261228_7"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
-  <script src="js/app.js?v=20261228_5"></script>
+  <script src="js/app.js?v=20261228_6"></script>
 </body>
 </html>

@@ -32,6 +32,7 @@
           const el = document.getElementById('content-' + id);
           if (el) { el.classList.remove('hidden'); el.style.display = 'block'; }
         });
+        renderAll();
         showToast('Đang hiển thị toàn bộ trên một màn hình cuộn dọc!', '📜');
       } else {
         btnTabs.className = 'px-3 py-1 text-xs font-bold rounded-lg transition-all bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs cursor-pointer whitespace-nowrap';
@@ -99,14 +100,13 @@
           AppState.weekOffset = 0;
           AppState.selectedDayIndex = weekInfo.todayIndex;
         }
-        if (AppState.currentUser && typeof renderScheduleGrid === 'function') {
-          renderScheduleGrid();
-        }
-      }
-      if (tabId === 'roster' && AppState.currentUser && typeof renderRoster === 'function') {
-        renderRoster();
       }
       if (currentViewMode === 'all') {
+        if (tabId === 'schedule' && AppState.currentUser && typeof renderScheduleGrid === 'function') {
+          renderScheduleGrid();
+        } else if (tabId === 'roster' && AppState.currentUser && typeof renderRoster === 'function') {
+          renderRoster();
+        }
         syncActiveTabIndicator(false);
         const targetEl = document.getElementById('content-' + tabId);
         if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -136,6 +136,7 @@
         }
       });
 
+      renderTabContent(tabId);
       syncActiveTabIndicator(direction !== 0);
 
       // Chuyển cảnh nội dung theo hướng không gian (trái <-> phải), hủy mượt nếu bấm liên tiếp
@@ -193,17 +194,49 @@
     }
     window.openModal = openModal; window.closeModal = closeModal;
 
+    function renderTabContent(tabId) {
+      if (!AppState || !AppState.currentUser) return;
+      if (tabId === 'stock') {
+        try { renderCableDropdowns(); } catch (e) { console.error('Lỗi renderCableDropdowns:', e); }
+        try { renderStock(); } catch (e) { console.error('Lỗi renderStock:', e); }
+      } else if (tabId === 'catalog') {
+        try { renderCableDropdowns(); } catch (e) { console.error('Lỗi renderCableDropdowns:', e); }
+        try { renderCatalog(); } catch (e) { console.error('Lỗi renderCatalog:', e); }
+      } else if (tabId === 'schedule') {
+        try { renderScheduleGrid(); } catch (e) { console.error('Lỗi renderScheduleGrid:', e); }
+      } else if (tabId === 'roster') {
+        try { if (typeof renderRoster === 'function') renderRoster(); } catch (e) { console.error('Lỗi renderRoster:', e); }
+      } else if (tabId === 'wos') {
+        try { renderCableDropdowns(); } catch (e) { console.error('Lỗi renderCableDropdowns:', e); }
+        try { renderWOTable(); } catch (e) { console.error('Lỗi renderWOTable:', e); }
+      } else if (tabId === 'agent') {
+        try { if (typeof renderFactoryRules === 'function') renderFactoryRules(); } catch (e) {}
+        try { if (typeof renderAiChat === 'function') renderAiChat(); } catch (e) {}
+      }
+    }
+
     function renderAll() {
       if (!AppState || !AppState.currentUser) return;
-      try { renderCableDropdowns(); } catch (e) { console.error('Lỗi renderCableDropdowns:', e); }
-      try { renderStock(); } catch (e) { console.error('Lỗi renderStock:', e); }
-      try { renderCatalog(); } catch (e) { console.error('Lỗi renderCatalog:', e); }
-      try { renderScheduleGrid(); } catch (e) { console.error('Lỗi renderScheduleGrid:', e); }
-      try { renderWOTable(); } catch (e) { console.error('Lỗi renderWOTable:', e); }
-      try { if (typeof renderRoster === 'function') renderRoster(); } catch (e) { console.error('Lỗi renderRoster:', e); }
       try { updateKPIs(); } catch (e) { console.error('Lỗi updateKPIs:', e); }
-      try { if (typeof renderFactoryRules === 'function') renderFactoryRules(); } catch (e) {}
-      try { if (typeof renderAiChat === 'function') renderAiChat(); } catch (e) {}
+      const badgeRoster = document.getElementById('badgeRosterCount');
+      if (badgeRoster) {
+        const count = Array.isArray(AppState.staffList) && AppState.staffList.length
+          ? AppState.staffList.length
+          : (Array.isArray(window.DEFAULT_STAFF_LIST) ? window.DEFAULT_STAFF_LIST.length : 0);
+        badgeRoster.textContent = `${count} NV`;
+      }
+      if (currentViewMode === 'all') {
+        try { renderCableDropdowns(); } catch (e) { console.error('Lỗi renderCableDropdowns:', e); }
+        try { renderStock(); } catch (e) { console.error('Lỗi renderStock:', e); }
+        try { renderCatalog(); } catch (e) { console.error('Lỗi renderCatalog:', e); }
+        try { renderScheduleGrid(); } catch (e) { console.error('Lỗi renderScheduleGrid:', e); }
+        try { renderWOTable(); } catch (e) { console.error('Lỗi renderWOTable:', e); }
+        try { if (typeof renderRoster === 'function') renderRoster(); } catch (e) { console.error('Lỗi renderRoster:', e); }
+        try { if (typeof renderFactoryRules === 'function') renderFactoryRules(); } catch (e) {}
+        try { if (typeof renderAiChat === 'function') renderAiChat(); } catch (e) {}
+      } else {
+        renderTabContent(currentActiveTab);
+      }
     }
 
     function renderStock() {
@@ -318,7 +351,7 @@
       initUserAuth();
       initF1Datalist();
       renderAll();
-      renderFactoryRules(); renderAiChat(); switchTab('schedule');
+      switchTab('schedule');
       if (!firestoreDb) {
         updateWorkshopSettingsEffects(pickSharedSettings(AppState.settings), true);
       }
