@@ -38,7 +38,7 @@
         gptModel: 'gemini-3.5-flash-lite',
         gptProxyToken: '',
         cloudinaryCloudName: '',
-        cloudinaryUploadPreset: '',
+        cloudinaryUploadPreset: 'kdpgvmqp',
         cloudinaryFolder: 'web-cat-cap/nhan-cap',
         pinEnabled: false,
         pinValue: '123456',
