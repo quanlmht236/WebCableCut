@@ -114,7 +114,7 @@
         const btn = document.getElementById('tab-' + t);
         const content = document.getElementById('content-' + t);
         if (btn) {
-          const isAdminTab = t !== 'schedule';
+          const isAdminTab = t !== 'schedule' && t !== 'stock';
           const prefix = isAdminTab ? 'admin-only ' : '';
           if (t === tabId) {
             btn.className = prefix + 'tab-btn is-active relative z-10 py-2.5 px-3.5 text-xs sm:text-sm font-bold text-blue-700 dark:text-sky-300 flex items-center gap-2 cursor-pointer rounded-xl whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50';

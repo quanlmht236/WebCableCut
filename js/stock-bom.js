@@ -6,6 +6,14 @@
       return (u?.name || u?.username || '').trim();
     }
 
+    function canModifyStockItem(item) {
+      const u = typeof AppState !== 'undefined' ? AppState.currentUser : null;
+      if (!u) return false;
+      if (u.role === 'admin') return true;
+      if (!item || !item.createdBy) return false;
+      return String(item.createdBy).trim().toLowerCase() === String(u.username || '').trim().toLowerCase();
+    }
+
     function openAddStockModal() {
       document.getElementById('editStockId').value = '';
       document.getElementById('modalStockTitle').textContent = 'Ghi Nhận Cáp Mới';
@@ -25,6 +33,10 @@
     }
     async function editStock(id) {
       const s = AppState.stock.find(item => item.id === id); if (!s) return;
+      if (!canModifyStockItem(s)) {
+        showToast('Chỉ tài khoản tạo phiếu này hoặc Admin mới có quyền sửa!', '🔒');
+        return;
+      }
       document.getElementById('editStockId').value = s.id;
       document.getElementById('modalStockTitle').textContent = `Điều Chỉnh Đợt Nhận (${s.cableCode})`;
       document.getElementById('inputStockCableCodeSelect').value = s.cableCode || '';
@@ -52,6 +64,10 @@
     async function deleteStock(id) {
       const s = AppState.stock.find(item => item.id === id);
       if (!s) return;
+      if (!canModifyStockItem(s)) {
+        showToast('Chỉ tài khoản tạo phiếu này hoặc Admin mới có quyền xóa!', '🔒');
+        return;
+      }
       const ok = await openConfirmDialog({
         title: `Xóa Lô Cáp: ${s.lotId}`,
         subtitle: `Bạn có chắc chắn muốn xóa lô cáp này khỏi kho xưởng?`,
@@ -89,6 +105,10 @@
       if (id) {
         const idx = AppState.stock.findIndex(s => s.id === id);
         if (idx >= 0) {
+          if (!canModifyStockItem(AppState.stock[idx])) {
+            showToast('Chỉ tài khoản tạo phiếu này hoặc Admin mới có quyền sửa!', '🔒');
+            return;
+          }
           const lot = AppState.stock[idx].lotId || autoLot;
           let hasPhoto = Boolean(AppState.stock[idx].hasPhoto || AppState.stock[idx].photoUrl);
           let photoUrl = AppState.stock[idx].photoUrl || '';
@@ -123,7 +143,9 @@
             photoPublicId = res.photoPublicId || '';
           }
         }
-        AppState.stock.push({ id: targetId, lotId: autoLot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, receivedAt, receiver, note, hasPhoto, photoUrl, photoPublicId });
+        const createdBy = (AppState.currentUser?.username || '').trim();
+        const createdByName = (AppState.currentUser?.name || createdBy).trim();
+        AppState.stock.push({ id: targetId, lotId: autoLot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, receivedAt, receiver, createdBy, createdByName, note, hasPhoto, photoUrl, photoPublicId });
         showToast(`Đã ghi nhận +${meters.toLocaleString()}m cáp ${code}`, '✓');
       }
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(null);
@@ -1082,6 +1104,8 @@
       }
 
       if (!Array.isArray(AppState.stock)) AppState.stock = [];
+      const createdBy = (AppState.currentUser?.username || '').trim();
+      const createdByName = (AppState.currentUser?.name || createdBy).trim();
       AppState.stock.push({
         id: newId,
         lotId: lot,
@@ -1091,6 +1115,8 @@
         date,
         receivedAt,
         receiver,
+        createdBy,
+        createdByName,
         note: note || '',
         hasPhoto,
         photoUrl,
@@ -1221,6 +1247,10 @@
 
     function addWoBomFromSelect(e) {
       if (e && e.preventDefault) e.preventDefault();
+      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
+        showToast('Chỉ Admin mới có quyền chỉnh sửa List WO BOM!', '🔒');
+        return;
+      }
       const val = document.getElementById('bomWoSelect')?.value || '';
       const wo = (AppState.wos || []).find(w => (w.id || w.woNumber) === val);
       if (!wo) {
@@ -1257,6 +1287,10 @@
 
     function addWoBomManual(e) {
       if (e && e.preventDefault) e.preventDefault();
+      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
+        showToast('Chỉ Admin mới có quyền chỉnh sửa List WO BOM!', '🔒');
+        return;
+      }
       const woNumber = (document.getElementById('bomManualWo')?.value || '').trim();
       const cableCode = (document.getElementById('bomManualCable')?.value || '').trim();
       const meters = Number(document.getElementById('bomManualMeters')?.value);
@@ -1297,6 +1331,10 @@
     }
 
     function editWoBomMeters(id) {
+      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
+        showToast('Chỉ Admin mới có quyền chỉnh sửa List WO BOM!', '🔒');
+        return;
+      }
       const list = AppState.stockWoBomList || [];
       const item = list.find(x => x.id === id);
       if (!item) return;
@@ -1313,6 +1351,10 @@
     }
 
     function deleteWoBomItem(id) {
+      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
+        showToast('Chỉ Admin mới có quyền xóa WO khỏi List BOM!', '🔒');
+        return;
+      }
       const list = AppState.stockWoBomList || [];
       const item = list.find(x => x.id === id);
       if (!item) return;
@@ -1461,6 +1503,8 @@
           const desc = catalogMap.get(String(item.cableCode || '').toLowerCase()) || '';
           const receiver = (item.receiver || '').trim();
           const timeHM = extractTimeOnly(item.receivedAt || item.date);
+          const canModify = canModifyStockItem(item);
+          const isMine = Boolean(item.createdBy && AppState.currentUser?.username && String(item.createdBy).toLowerCase() === String(AppState.currentUser.username).toLowerCase());
           return `
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/80 dark:bg-slate-900/50 text-xs">
             <div class="min-w-0 flex-1 space-y-1">
@@ -1470,7 +1514,7 @@
                 ${desc ? `<span class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-full sm:max-w-[260px]" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>` : ''}
               </div>
               <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-400">
-                ${receiver ? `<span class="font-semibold text-slate-600 dark:text-slate-300">👤 ${escapeHtml(receiver)}</span>` : ''}
+                ${receiver ? `<span class="font-semibold text-slate-600 dark:text-slate-300">👤 ${escapeHtml(receiver)}${isMine ? ' <span class="text-[9px] text-blue-600 dark:text-sky-300 font-bold">(Tôi)</span>' : ''}</span>` : ''}
                 ${item.note ? `<span class="truncate max-w-[240px]" title="${escapeHtml(item.note)}">• ${escapeHtml(item.note)}</span>` : ''}
               </div>
             </div>
@@ -1482,8 +1526,10 @@
                 <span class="font-mono font-extrabold text-emerald-600 dark:text-emerald-400 text-sm sm:text-xs">+${Number(item.totalMeters || 0).toLocaleString()} m</span>
               </div>
               <div class="flex items-center gap-1">
-                <button type="button" onclick="editStock('${escapeHtml(item.id)}')" class="p-1.5 sm:p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa đợt nhận / thêm ảnh">✏️</button>
-                <button type="button" onclick="deleteStock('${escapeHtml(item.id)}')" class="p-1.5 sm:p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa đợt nhận">🗑️</button>
+                ${canModify ? `
+                  <button type="button" onclick="editStock('${escapeHtml(item.id)}')" class="p-1.5 sm:p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa đợt nhận / thêm ảnh">✏️</button>
+                  <button type="button" onclick="deleteStock('${escapeHtml(item.id)}')" class="p-1.5 sm:p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa đợt nhận">🗑️</button>
+                ` : `<span class="text-[11px] text-slate-400 px-1" title="Chỉ người tạo phiếu hoặc Admin mới sửa/xóa được">🔒</span>`}
               </div>
             </div>
           </div>
@@ -1523,6 +1569,7 @@
         return;
       }
 
+      const isAdmin = AppState.currentUser && AppState.currentUser.role === 'admin';
       tbody.innerHTML = items.map((item, idx) => `
         <tr class="hover:bg-slate-50 transition-colors">
           <td class="px-3.5 py-2.5 text-center font-mono text-slate-400">${idx + 1}</td>
@@ -1535,8 +1582,10 @@
           </td>
           <td class="px-3.5 py-2.5 text-right font-mono font-extrabold text-blue-700 dark:text-sky-300">${Number(item.meters || 0).toLocaleString()} m</td>
           <td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1">
-            <button type="button" onclick="editWoBomMeters('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa số mét">✏️</button>
-            <button type="button" onclick="deleteWoBomItem('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa khỏi list">🗑️</button>
+            ${isAdmin ? `
+              <button type="button" onclick="editWoBomMeters('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa số mét">✏️</button>
+              <button type="button" onclick="deleteWoBomItem('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa khỏi list">🗑️</button>
+            ` : '<span class="text-[11px] text-slate-400">—</span>'}
           </td>
         </tr>
       `).join('');

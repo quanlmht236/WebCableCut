@@ -99,7 +99,7 @@
       <div id="tabButtonGroup" class="relative flex items-center space-x-1 sm:space-x-1.5 overflow-x-auto flex-nowrap w-full md:w-auto py-1.5">
         <div id="navTabPill" aria-hidden="true" class="nav-tab-pill pointer-events-none"></div>
         <div id="navTabInk" aria-hidden="true" class="nav-tab-ink pointer-events-none"></div>
-        <button type="button" onclick="switchTab('stock')" id="tab-stock" class="admin-only tab-btn relative z-10 py-2.5 px-3.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-2 cursor-pointer rounded-xl whitespace-nowrap hover:bg-slate-100/60 dark:hover:bg-slate-800/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50">
+        <button type="button" onclick="switchTab('stock')" id="tab-stock" class="tab-btn relative z-10 py-2.5 px-3.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-2 cursor-pointer rounded-xl whitespace-nowrap hover:bg-slate-100/60 dark:hover:bg-slate-800/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50">
           <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
           <span>Kho Cáp Xưởng</span>
           <span id="badgeStockCount" class="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded-full font-bold">0</span>
@@ -326,8 +326,8 @@
             </div>
           </div>
 
-          <!-- Tab chuyển chế độ: Chọn theo WO | Nhập WO + Mét -->
-          <div class="p-4 bg-slate-50/70 border-b border-slate-100 space-y-3 text-xs">
+          <!-- Tab chuyển chế độ: Chọn theo WO | Nhập WO + Mét (Admin) -->
+          <div class="admin-only p-4 bg-slate-50/70 border-b border-slate-100 space-y-3 text-xs">
             <div class="inline-flex p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 gap-1">
               <button type="button" id="btnBomModeSelect" onclick="setWoBomInputMode('select')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-xs transition-all cursor-pointer">
                 📌 Chọn theo WO
@@ -2665,9 +2665,9 @@
   <script src="js/auth.js?v=20261217_1"></script>
   <script src="js/google-sheets-api.js?v=20261201_1"></script>
   <script src="js/sync-sheets.js?v=20261228_1"></script>
-  <script src="js/stock-bom.js?v=20261228_8"></script>
+  <script src="js/stock-bom.js?v=20261228_9"></script>
   <script src="js/schedule.js?v=20261228_2"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
-  <script src="js/app.js?v=20261228_3"></script>
+  <script src="js/app.js?v=20261228_4"></script>
 </body>
 </html>
