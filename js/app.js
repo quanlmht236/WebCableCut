@@ -203,38 +203,15 @@
     }
 
     function renderStock() {
-      const tbody = document.getElementById('stockTableBody');
-      if (!tbody) return;
-      tbody.innerHTML = '';
-      const selectedFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
-      const items = selectedFilter === 'ALL' ? AppState.stock : AppState.stock.filter(s => s.cableCode === selectedFilter);
-      if (items.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-8 text-slate-400">Chưa có lô cáp nào trong kho xưởng</td></tr>';
-        return;
+      const quickDate = document.getElementById('quickReceiveDate');
+      if (quickDate && !quickDate.value && typeof getLocalTodayISO === 'function') {
+        quickDate.value = getLocalTodayISO();
       }
-      items.forEach(item => {
-        const tr = document.createElement('tr');
-        tr.className = 'hover:bg-slate-50 transition-colors';
-        const total = Number(item.totalMeters) || 0;
-        const allocated = Number(item.allocatedMeters) || 0;
-        const avail = Math.max(0, total - allocated);
-        tr.innerHTML = `
-          <td class="px-4 py-3 font-mono font-bold text-slate-800">${item.lotId}</td>
-          <td class="px-4 py-3"><span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold font-mono text-[11px]">${item.cableCode}</span></td>
-          <td class="px-4 py-3 font-mono font-bold text-slate-900">${total.toLocaleString()} m</td>
-          <td class="px-4 py-3 font-mono text-blue-600 font-semibold">${allocated.toLocaleString()} m</td>
-          <td class="px-4 py-3 font-mono text-emerald-600 font-bold">${avail.toLocaleString()} m</td>
-          <td class="px-4 py-3 text-slate-500">${item.date || '-'}</td>
-          <td class="px-4 py-3 text-slate-500 max-w-[200px] truncate" title="${item.note || ''}">${item.note || '-'}</td>
-          <td class="px-4 py-3 text-right space-x-1">
-            <button type="button" onclick="editStock('${item.id}')" class="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors cursor-pointer" title="Sửa số mét / thông tin">✏️</button>
-            <button type="button" onclick="deleteStock('${item.id}')" class="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors cursor-pointer" title="Xóa lô">🗑️</button>
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
-
-      initScheduleSortables();
+      if (typeof renderStockCompareTable === 'function') renderStockCompareTable();
+      if (typeof renderDailyReceiveList === 'function') renderDailyReceiveList();
+      if (typeof renderWoBomListTable === 'function') renderWoBomListTable();
+      if (typeof renderWoBomPickerOptions === 'function') renderWoBomPickerOptions();
+      if (typeof initScheduleSortables === 'function') initScheduleSortables();
     }
     function renderCatalog() {
       const tbody = document.getElementById('cableCatalogBody');

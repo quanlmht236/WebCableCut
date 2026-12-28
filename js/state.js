@@ -12,6 +12,7 @@
         { id: 'st_1', lotId: 'DRUM-2026-001', cableCode: 'CABLE-12F-SM', totalMeters: 50000, allocatedMeters: 22000, date: '2026-10-26', note: 'Cuộn cáp 12F nhận từ kho' },
         { id: 'st_2', lotId: 'DRUM-2026-002', cableCode: 'CABLE-24F-OM4', totalMeters: 20000, allocatedMeters: 0, date: '2026-10-26', note: 'Cuộn cáp 24F OM4' }
       ],
+      stockWoBomList: [],
       wos: [
         { id: 'wo_1', woNumber: '423289', pn: '942-97918-F0156', cableCode: 'CABLE-12F-SM', length: 10, qty: 1000, totalMeters: 10000, cutMeters: 10000, status: 'done', dueDate: '2026-10-27', customer: 'Amphenol', desc: 'JUMPER 12F MPO', line: 'F1' },
         { id: 'wo_2', woNumber: '423290', pn: '942-97919-F0140', cableCode: 'CABLE-288F-RIB', length: 42.7, qty: 10, totalMeters: 427, cutMeters: 0, status: 'pending', dueDate: '2026-10-28', customer: 'ORACLE AMERICA, INC.', desc: 'PIGTAIL, MPO/APC(M) 36x, 288F', line: 'F3.1' },
@@ -113,6 +114,9 @@
           { id: 'st_2', lotId: 'DRUM-2026-002', cableCode: 'CABLE-24F-OM4', totalMeters: 20000, allocatedMeters: 0, date: '2026-10-26', note: 'Cuộn cáp 24F OM4' }
         ];
       }
+      if (!Array.isArray(AppState.stockWoBomList)) {
+        AppState.stockWoBomList = [];
+      }
       if (!Array.isArray(AppState.wos)) {
         AppState.wos = [
           { id: 'wo_1', woNumber: '423289', pn: '942-97918-F0156', cableCode: 'CABLE-12F-SM', length: 10, qty: 1000, totalMeters: 10000, cutMeters: 10000, status: 'done', dueDate: '2026-10-27', customer: 'Amphenol', desc: 'JUMPER 12F MPO', line: 'F1' },
@@ -156,6 +160,7 @@ function loadState() {
           if (parsed && typeof parsed === 'object') {
             if (Array.isArray(parsed.cableCatalog)) AppState.cableCatalog = parsed.cableCatalog;
             if (Array.isArray(parsed.stock)) AppState.stock = parsed.stock;
+            if (Array.isArray(parsed.stockWoBomList)) AppState.stockWoBomList = parsed.stockWoBomList;
             if (Array.isArray(parsed.wos)) {
               AppState.wos = parsed.wos;
               hasSavedWos = true;
@@ -516,7 +521,7 @@ function loadState() {
     let workshopConnectionVersion = 0;
 
     const WORKSHOP_FIELDS = [
-      'stock', 'cableCatalog', 'wos', 'schedule', 'machines', 'factoryRules', 'cableRates',
+      'stock', 'stockWoBomList', 'cableCatalog', 'wos', 'schedule', 'machines', 'factoryRules', 'cableRates',
       'lastSheetSyncTime', 'lastCutProgressSyncTime'
     ];
     const SHARED_SETTINGS_TYPES = {

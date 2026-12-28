@@ -922,3 +922,507 @@
       showToast(`Đã áp chuẩn BOM cho ${AppState.wos.length} WO (${exactCount} khớp chính xác 100%, ${familyCount} nội suy theo họ cáp)!`, '⚡');
     }
 
+    // ==========================================
+    // KHO CÁP XƯỞNG v2: NHẬN CÁP HẰNG NGÀY & TỔNG BOM LIST WO
+    // ==========================================
+    function getLocalTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatStockDateVN(isoDate) {
+      if (!isoDate) return 'Chưa rõ ngày';
+      const parts = String(isoDate).split('-');
+      if (parts.length !== 3) return isoDate;
+      const formatted = `${parts[2]}/${parts[1]}/${parts[0]}`;
+      return isoDate === getLocalTodayISO() ? `${formatted} (Hôm nay)` : formatted;
+    }
+
+    function onStockDateFilterChange() {
+      const mode = document.getElementById('filterStockDateMode')?.value || 'ALL';
+      const exactInput = document.getElementById('filterStockExactDate');
+      if (exactInput) {
+        if (mode === 'DATE') {
+          exactInput.classList.remove('hidden');
+          if (!exactInput.value) exactInput.value = getLocalTodayISO();
+        } else {
+          exactInput.classList.add('hidden');
+        }
+      }
+      renderStock();
+    }
+
+    function quickAddDailyCableReceive(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      const date = document.getElementById('quickReceiveDate')?.value || getLocalTodayISO();
+      const code = (document.getElementById('quickReceiveCable')?.value || '').trim();
+      const meters = Number(document.getElementById('quickReceiveMeters')?.value);
+      let lot = (document.getElementById('quickReceiveLot')?.value || '').trim();
+      const note = (document.getElementById('quickReceiveNote')?.value || '').trim();
+
+      if (!code) {
+        alert('Vui lòng chọn mã cáp!');
+        return;
+      }
+      if (!meters || meters <= 0 || !Number.isFinite(meters)) {
+        alert('Vui lòng nhập số mét nhận hợp lệ (> 0)!');
+        return;
+      }
+      if (!lot) {
+        const dParts = date.split('-');
+        const ddmm = dParts.length === 3 ? `${dParts[2]}${dParts[1]}` : '0000';
+        const seq = Math.floor(100 + Math.random() * 900);
+        lot = `NHAN-${ddmm}-${seq}`;
+      }
+
+      if (!Array.isArray(AppState.stock)) AppState.stock = [];
+      AppState.stock.push({
+        id: 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        lotId: lot,
+        cableCode: code,
+        totalMeters: Math.round(meters * 10) / 10,
+        allocatedMeters: 0,
+        date,
+        note: note || 'Nhận cáp hằng ngày'
+      });
+
+      const metersEl = document.getElementById('quickReceiveMeters');
+      const lotEl = document.getElementById('quickReceiveLot');
+      const noteEl = document.getElementById('quickReceiveNote');
+      if (metersEl) metersEl.value = '';
+      if (lotEl) lotEl.value = '';
+      if (noteEl) noteEl.value = '';
+
+      saveState();
+      showToast(`Đã ghi nhận +${meters.toLocaleString()}m cáp ${code} (${formatStockDateVN(date)})`, '🚚');
+    }
+
+    let _woBomInputMode = 'select';
+    function setWoBomInputMode(mode) {
+      _woBomInputMode = mode === 'manual' ? 'manual' : 'select';
+      const pSel = document.getElementById('bomPanelSelect');
+      const pMan = document.getElementById('bomPanelManual');
+      const bSel = document.getElementById('btnBomModeSelect');
+      const bMan = document.getElementById('btnBomModeManual');
+      const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-xs transition-all cursor-pointer';
+      const idleCls = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 transition-all cursor-pointer';
+      if (pSel) pSel.classList.toggle('hidden', _woBomInputMode !== 'select');
+      if (pMan) pMan.classList.toggle('hidden', _woBomInputMode !== 'manual');
+      if (bSel) bSel.className = _woBomInputMode === 'select' ? activeCls : idleCls;
+      if (bMan) bMan.className = _woBomInputMode === 'manual' ? activeCls : idleCls;
+      if (_woBomInputMode === 'select') {
+        renderWoBomPickerOptions();
+      } else {
+        setTimeout(() => document.getElementById('bomManualWo')?.focus(), 50);
+      }
+    }
+
+    function getWoComputedBomInfo(wo) {
+      if (!wo) return { cableCode: '', meters: 0 };
+      let cableCode = (wo.cableCode || '').trim();
+      let meters = Number(wo.totalMeters) || 0;
+      if ((!cableCode || meters <= 0) && typeof getBomLookup === 'function') {
+        const info = getBomLookup(wo.pn, wo.desc);
+        if (!cableCode && info?.cableCode) cableCode = info.cableCode;
+        if (meters <= 0 && info?.length > 0 && Number(wo.qty) > 0) {
+          meters = Math.round(Number(wo.qty) * Number(info.length) * 10) / 10;
+        }
+      }
+      if (meters <= 0 && Number(wo.qty) > 0 && Number(wo.length) > 0) {
+        meters = Math.round(Number(wo.qty) * Number(wo.length) * 10) / 10;
+      }
+      return { cableCode, meters: Math.round(meters * 10) / 10 };
+    }
+
+    function ensureSelectHasOption(selectEl, value, label) {
+      if (!selectEl || !value) return;
+      const exists = Array.from(selectEl.options).some(o => o.value === value);
+      if (!exists) {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = label || value;
+        selectEl.appendChild(opt);
+      }
+    }
+
+    function renderWoBomPickerOptions() {
+      const sel = document.getElementById('bomWoSelect');
+      if (!sel) return;
+      const kw = (document.getElementById('bomWoSearch')?.value || '').trim().toLowerCase();
+      const prevVal = sel.value;
+      const allWos = Array.isArray(AppState.wos) ? AppState.wos : [];
+      const filtered = kw
+        ? allWos.filter(w => {
+            const hay = `${w.woNumber || ''} ${w.pn || ''} ${w.cableCode || ''} ${w.customer || ''} ${w.desc || ''}`.toLowerCase();
+            return hay.includes(kw);
+          })
+        : allWos;
+
+      sel.innerHTML = '';
+      if (filtered.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = allWos.length === 0 ? '-- Chưa có WO trong hệ thống (chuyển sang Nhập tay) --' : '-- Không tìm thấy WO phù hợp --';
+        sel.appendChild(opt);
+        return;
+      }
+
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = `-- Chọn 1 WO (${filtered.length} lệnh) --`;
+      sel.appendChild(placeholder);
+
+      filtered.slice(0, 200).forEach(w => {
+        const info = getWoComputedBomInfo(w);
+        const opt = document.createElement('option');
+        opt.value = w.id || w.woNumber;
+        opt.textContent = `WO ${w.woNumber} · ${info.cableCode || 'Chưa rõ cáp'} · ${info.meters.toLocaleString()}m${w.pn ? ' (' + w.pn + ')' : ''}`;
+        sel.appendChild(opt);
+      });
+
+      if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
+        sel.value = prevVal;
+      }
+    }
+
+    function onBomWoSelectChange() {
+      const val = document.getElementById('bomWoSelect')?.value || '';
+      if (!val) return;
+      const wo = (AppState.wos || []).find(w => (w.id || w.woNumber) === val);
+      if (!wo) return;
+      const info = getWoComputedBomInfo(wo);
+      const cableSel = document.getElementById('bomSelectCable');
+      const metersEl = document.getElementById('bomSelectMeters');
+      if (cableSel && info.cableCode) {
+        ensureSelectHasOption(cableSel, info.cableCode, info.cableCode);
+        cableSel.value = info.cableCode;
+      }
+      if (metersEl) {
+        metersEl.value = info.meters > 0 ? info.meters : '';
+      }
+    }
+
+    function addWoBomFromSelect(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      const val = document.getElementById('bomWoSelect')?.value || '';
+      const wo = (AppState.wos || []).find(w => (w.id || w.woNumber) === val);
+      if (!wo) {
+        alert('Vui lòng chọn một WO từ danh sách!');
+        return;
+      }
+      const cableCode = (document.getElementById('bomSelectCable')?.value || '').trim() || wo.cableCode || 'CHUA-RO';
+      const meters = Number(document.getElementById('bomSelectMeters')?.value);
+      if (!meters || meters <= 0 || !Number.isFinite(meters)) {
+        alert('Vui lòng nhập số mét BOM hợp lệ (> 0)!');
+        return;
+      }
+
+      if (!Array.isArray(AppState.stockWoBomList)) AppState.stockWoBomList = [];
+      AppState.stockWoBomList.push({
+        id: 'wb_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        woNumber: String(wo.woNumber || '').trim(),
+        pn: String(wo.pn || '').trim(),
+        cableCode,
+        meters: Math.round(meters * 10) / 10,
+        source: 'select',
+        note: wo.pn ? `P/N: ${wo.pn}` : '',
+        addedAt: getLocalTodayISO()
+      });
+
+      const sel = document.getElementById('bomWoSelect');
+      const metersEl = document.getElementById('bomSelectMeters');
+      if (sel) sel.value = '';
+      if (metersEl) metersEl.value = '';
+
+      saveState();
+      showToast(`Đã thêm WO ${wo.woNumber} (${meters.toLocaleString()}m · ${cableCode}) vào List BOM`, '📋');
+    }
+
+    function addWoBomManual(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      const woNumber = (document.getElementById('bomManualWo')?.value || '').trim();
+      const cableCode = (document.getElementById('bomManualCable')?.value || '').trim();
+      const meters = Number(document.getElementById('bomManualMeters')?.value);
+      const note = (document.getElementById('bomManualNote')?.value || '').trim();
+
+      if (!woNumber) {
+        alert('Vui lòng nhập số WO!');
+        return;
+      }
+      if (!cableCode) {
+        alert('Vui lòng chọn mã cáp!');
+        return;
+      }
+      if (!meters || meters <= 0 || !Number.isFinite(meters)) {
+        alert('Vui lòng nhập số mét hợp lệ (> 0)!');
+        return;
+      }
+
+      if (!Array.isArray(AppState.stockWoBomList)) AppState.stockWoBomList = [];
+      AppState.stockWoBomList.push({
+        id: 'wb_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        woNumber,
+        pn: '',
+        cableCode,
+        meters: Math.round(meters * 10) / 10,
+        source: 'manual',
+        note,
+        addedAt: getLocalTodayISO()
+      });
+
+      document.getElementById('bomManualWo').value = '';
+      document.getElementById('bomManualMeters').value = '';
+      document.getElementById('bomManualNote').value = '';
+      document.getElementById('bomManualWo')?.focus();
+
+      saveState();
+      showToast(`Đã thêm WO ${woNumber} (${meters.toLocaleString()}m · ${cableCode}) vào List BOM`, '📋');
+    }
+
+    function editWoBomMeters(id) {
+      const list = AppState.stockWoBomList || [];
+      const item = list.find(x => x.id === id);
+      if (!item) return;
+      const raw = prompt(`Nhập lại số mét BOM (m) cho WO ${item.woNumber} (${item.cableCode}):`, String(item.meters));
+      if (raw === null) return;
+      const val = Number(String(raw).replace(/,/g, '').trim());
+      if (!Number.isFinite(val) || val <= 0) {
+        alert('Số mét không hợp lệ!');
+        return;
+      }
+      item.meters = Math.round(val * 10) / 10;
+      saveState();
+      showToast(`Đã cập nhật WO ${item.woNumber} → ${item.meters.toLocaleString()}m`, '✓');
+    }
+
+    function deleteWoBomItem(id) {
+      const list = AppState.stockWoBomList || [];
+      const item = list.find(x => x.id === id);
+      if (!item) return;
+      AppState.stockWoBomList = list.filter(x => x.id !== id);
+      saveState();
+      showToast(`Đã xóa WO ${item.woNumber} khỏi List BOM`, '🗑️');
+    }
+
+    async function clearAllWoBomList() {
+      const list = AppState.stockWoBomList || [];
+      if (list.length === 0) {
+        showToast('List WO BOM hiện đang trống.', 'ℹ️');
+        return;
+      }
+      const ok = await openConfirmDialog({
+        title: 'Xóa sạch List WO BOM',
+        subtitle: `Bạn có chắc muốn xóa toàn bộ ${list.length} WO khỏi danh sách tính tổng BOM?`,
+        confirmText: '🗑️ Xóa Toàn Bộ List',
+        confirmIcon: '📋',
+        confirmType: 'danger'
+      });
+      if (!ok) return;
+      AppState.stockWoBomList = [];
+      saveState();
+      showToast('Đã xóa sạch List WO BOM!', '🗑️');
+    }
+
+    function renderStockCompareTable() {
+      const tbody = document.getElementById('stockCompareBody');
+      const badge = document.getElementById('badgeCompareCableCount');
+      if (!tbody) return;
+
+      const selectedFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
+      const stockAll = Array.isArray(AppState.stock) ? AppState.stock : [];
+      const bomAll = Array.isArray(AppState.stockWoBomList) ? AppState.stockWoBomList : [];
+
+      const byCode = new Map();
+      const ensure = (code) => {
+        const key = (code || 'CHUA-RO').trim();
+        if (!byCode.has(key)) byCode.set(key, { code: key, received: 0, receiveCount: 0, bom: 0, woCount: 0 });
+        return byCode.get(key);
+      };
+
+      stockAll.forEach(s => {
+        if (selectedFilter !== 'ALL' && s.cableCode !== selectedFilter) return;
+        const row = ensure(s.cableCode);
+        row.received += Number(s.totalMeters || 0);
+        row.receiveCount += 1;
+      });
+      bomAll.forEach(b => {
+        if (selectedFilter !== 'ALL' && b.cableCode !== selectedFilter) return;
+        const row = ensure(b.cableCode);
+        row.bom += Number(b.meters || 0);
+        row.woCount += 1;
+      });
+
+      const rows = Array.from(byCode.values()).sort((a, b) => (a.received - a.bom) - (b.received - b.bom));
+      if (badge) badge.textContent = `${rows.length} mã`;
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-slate-400">Chưa có dữ liệu nhận cáp hoặc List WO BOM để đối chiếu.</td></tr>';
+        return;
+      }
+
+      const catalogMap = new Map((AppState.cableCatalog || []).map(c => [c.code, c.name]));
+
+      tbody.innerHTML = rows.map(r => {
+        const diff = Math.round((r.received - r.bom) * 10) / 10;
+        const pct = r.bom > 0 ? Math.min(100, Math.round((r.received / r.bom) * 100)) : (r.received > 0 ? 100 : 0);
+        const cableName = catalogMap.get(r.code) || '';
+        const diffHtml = diff < 0
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">Thiếu ${Math.abs(diff).toLocaleString()} m</span>`
+          : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">${diff === 0 ? '✓ Đủ' : 'Dư +' + diff.toLocaleString() + ' m'}</span>`;
+        const barColor = diff < 0 ? (pct >= 70 ? 'bg-amber-500' : 'bg-rose-500') : 'bg-emerald-500';
+        return `
+          <tr class="hover:bg-slate-50 transition-colors">
+            <td class="px-4 py-2.5">
+              <div class="font-mono font-bold text-blue-700 dark:text-sky-300">${escapeHtml(r.code)}</div>
+              ${cableName ? `<div class="text-[11px] text-slate-400 truncate max-w-[240px]" title="${escapeHtml(cableName)}">${escapeHtml(cableName)}</div>` : ''}
+            </td>
+            <td class="px-4 py-2.5 text-right font-mono font-bold text-slate-800">
+              ${(Math.round(r.bom * 10) / 10).toLocaleString()} m
+              <div class="text-[10px] font-sans font-normal text-slate-400">${r.woCount} WO</div>
+            </td>
+            <td class="px-4 py-2.5 text-right font-mono font-bold text-emerald-600">
+              ${(Math.round(r.received * 10) / 10).toLocaleString()} m
+              <div class="text-[10px] font-sans font-normal text-slate-400">${r.receiveCount} đợt nhận</div>
+            </td>
+            <td class="px-4 py-2.5 text-right font-mono">${diffHtml}</td>
+            <td class="px-4 py-2.5">
+              <div class="flex items-center gap-2">
+                <div class="flex-1 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                  <div class="h-full rounded-full ${barColor} transition-all" style="width:${pct}%"></div>
+                </div>
+                <span class="font-mono font-bold text-[11px] w-10 text-right">${pct}%</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderDailyReceiveList() {
+      const container = document.getElementById('dailyReceiveList');
+      const badge = document.getElementById('badgeDailyReceiveCount');
+      if (!container) return;
+
+      const selectedFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
+      const dateMode = document.getElementById('filterStockDateMode')?.value || 'ALL';
+      const exactDate = document.getElementById('filterStockExactDate')?.value || getLocalTodayISO();
+      const todayISO = getLocalTodayISO();
+
+      let items = Array.isArray(AppState.stock) ? [...AppState.stock] : [];
+      if (selectedFilter !== 'ALL') {
+        items = items.filter(s => s.cableCode === selectedFilter);
+      }
+      if (dateMode === 'TODAY') {
+        items = items.filter(s => s.date === todayISO);
+      } else if (dateMode === 'DATE' && exactDate) {
+        items = items.filter(s => s.date === exactDate);
+      }
+
+      if (badge) badge.textContent = `${items.length} đợt`;
+
+      if (items.length === 0) {
+        container.innerHTML = '<div class="text-center py-8 text-xs text-slate-400">Chưa có đợt nhận cáp nào phù hợp bộ lọc. Hãy nhập ở form phía trên.</div>';
+        return;
+      }
+
+      // Nhóm theo ngày (mới nhất lên trên)
+      const groups = new Map();
+      items.forEach(item => {
+        const d = item.date || '0000-00-00';
+        if (!groups.has(d)) groups.set(d, []);
+        groups.get(d).push(item);
+      });
+      const sortedDates = Array.from(groups.keys()).sort((a, b) => b.localeCompare(a));
+
+      container.innerHTML = sortedDates.map(dateKey => {
+        const dayItems = groups.get(dateKey);
+        const dayTotal = Math.round(dayItems.reduce((sum, x) => sum + Number(x.totalMeters || 0), 0) * 10) / 10;
+        const label = dateKey === '0000-00-00' ? 'Chưa rõ ngày' : formatStockDateVN(dateKey);
+        const isToday = dateKey === todayISO;
+        const rowsHtml = dayItems.map(item => `
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/80 dark:bg-slate-900/50 text-xs">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300 font-mono font-bold text-[11px]">${escapeHtml(item.cableCode || '-')}</span>
+                <span class="font-mono font-bold text-slate-700 dark:text-slate-200">${escapeHtml(item.lotId || '-')}</span>
+              </div>
+              ${item.note ? `<div class="text-[11px] text-slate-400 truncate mt-0.5" title="${escapeHtml(item.note)}">${escapeHtml(item.note)}</div>` : ''}
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="font-mono font-extrabold text-emerald-600 dark:text-emerald-400">+${Number(item.totalMeters || 0).toLocaleString()} m</span>
+              <button type="button" onclick="editStock('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa đợt nhận">✏️</button>
+              <button type="button" onclick="deleteStock('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa đợt nhận">🗑️</button>
+            </div>
+          </div>
+        `).join('');
+
+        return `
+          <div class="rounded-2xl border ${isToday ? 'border-emerald-300/80 dark:border-emerald-700/60 bg-emerald-50/40 dark:bg-emerald-950/20' : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30'} p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="font-extrabold ${isToday ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200'}">📅 ${escapeHtml(label)}</span>
+              <span class="font-mono font-bold text-emerald-700 dark:text-emerald-300">${dayItems.length} đợt · Tổng ${dayTotal.toLocaleString()} m</span>
+            </div>
+            <div class="space-y-1.5">${rowsHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderWoBomListTable() {
+      const tbody = document.getElementById('woBomTableBody');
+      const totalMetersEl = document.getElementById('woBomTotalMeters');
+      const totalCountEl = document.getElementById('woBomTotalCount');
+      const badge = document.getElementById('badgeWoBomCount');
+      if (!tbody) return;
+
+      const selectedFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
+      const allList = Array.isArray(AppState.stockWoBomList) ? AppState.stockWoBomList : [];
+      const items = selectedFilter === 'ALL' ? allList : allList.filter(x => x.cableCode === selectedFilter);
+
+      const totalMeters = Math.round(items.reduce((sum, x) => sum + Number(x.meters || 0), 0) * 10) / 10;
+      if (totalMetersEl) totalMetersEl.textContent = `${totalMeters.toLocaleString()} m`;
+      if (totalCountEl) totalCountEl.textContent = items.length;
+      if (badge) badge.textContent = `${items.length} WO`;
+
+      if (items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-slate-400">Chưa có WO nào trong List BOM. Chọn theo WO hoặc nhập tay ở khung trên.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = items.map((item, idx) => `
+        <tr class="hover:bg-slate-50 transition-colors">
+          <td class="px-3.5 py-2.5 text-center font-mono text-slate-400">${idx + 1}</td>
+          <td class="px-3.5 py-2.5">
+            <div class="font-mono font-bold text-slate-900">${escapeHtml(item.woNumber)}</div>
+            ${item.note ? `<div class="text-[10px] text-slate-400 truncate max-w-[160px]" title="${escapeHtml(item.note)}">${escapeHtml(item.note)}</div>` : ''}
+          </td>
+          <td class="px-3.5 py-2.5">
+            <span class="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300 font-mono font-bold text-[11px]">${escapeHtml(item.cableCode || '-')}</span>
+          </td>
+          <td class="px-3.5 py-2.5 text-right font-mono font-extrabold text-blue-700 dark:text-sky-300">${Number(item.meters || 0).toLocaleString()} m</td>
+          <td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1">
+            <button type="button" onclick="editWoBomMeters('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa số mét">✏️</button>
+            <button type="button" onclick="deleteWoBomItem('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa khỏi list">🗑️</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    window.getLocalTodayISO = getLocalTodayISO;
+    window.onStockDateFilterChange = onStockDateFilterChange;
+    window.quickAddDailyCableReceive = quickAddDailyCableReceive;
+    window.setWoBomInputMode = setWoBomInputMode;
+    window.renderWoBomPickerOptions = renderWoBomPickerOptions;
+    window.onBomWoSelectChange = onBomWoSelectChange;
+    window.addWoBomFromSelect = addWoBomFromSelect;
+    window.addWoBomManual = addWoBomManual;
+    window.editWoBomMeters = editWoBomMeters;
+    window.deleteWoBomItem = deleteWoBomItem;
+    window.clearAllWoBomList = clearAllWoBomList;
+    window.renderStockCompareTable = renderStockCompareTable;
+    window.renderDailyReceiveList = renderDailyReceiveList;
+    window.renderWoBomListTable = renderWoBomListTable;
+

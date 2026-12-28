@@ -2196,6 +2196,7 @@
         filterSelect.value = currentFilter;
       }
       if (stockSelect) {
+        const prevStock = stockSelect.value;
         stockSelect.innerHTML = '';
         AppState.cableCatalog.forEach(c => {
           const opt = document.createElement('option');
@@ -2203,7 +2204,27 @@
           opt.textContent = `${c.code} - ${c.name} (${c.fibers}F)`;
           stockSelect.appendChild(opt);
         });
+        if (prevStock && Array.from(stockSelect.options).some(o => o.value === prevStock)) {
+          stockSelect.value = prevStock;
+        }
       }
+      ['quickReceiveCable', 'bomSelectCable', 'bomManualCable'].forEach(selId => {
+        const el = document.getElementById(selId);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = '';
+        AppState.cableCatalog.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.code;
+          opt.textContent = `${c.code}${c.name ? ' — ' + c.name : ''}`;
+          el.appendChild(opt);
+        });
+        if (prev && Array.from(el.options).some(o => o.value === prev)) {
+          el.value = prev;
+        } else if (currentFilter && currentFilter !== 'ALL' && Array.from(el.options).some(o => o.value === currentFilter)) {
+          el.value = currentFilter;
+        }
+      });
       if (woSelect) {
         woSelect.innerHTML = '';
         AppState.cableCatalog.forEach(c => {
@@ -4706,21 +4727,56 @@
 
     function updateKPIs() {
       const selectedFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
-      let stockList = AppState.stock;
-      let woList = AppState.wos;
+      let stockList = Array.isArray(AppState.stock) ? AppState.stock : [];
+      let bomList = Array.isArray(AppState.stockWoBomList) ? AppState.stockWoBomList : [];
       if (selectedFilter !== 'ALL') {
         stockList = stockList.filter(s => s.cableCode === selectedFilter);
-        woList = woList.filter(w => w.cableCode === selectedFilter);
+        bomList = bomList.filter(b => b.cableCode === selectedFilter);
       }
-      const totalRec = stockList.reduce((sum, s) => sum + Number(s.totalMeters || 0), 0);
-      const totalAllocated = stockList.reduce((sum, s) => sum + Number(s.allocatedMeters || 0), 0);
-      const totalAvail = Math.max(0, totalRec - totalAllocated);
-      const totalDone = woList.reduce((sum, w) => sum + Number(w.cutMeters || 0), 0);
-      document.getElementById('kpiTotalReceived').innerHTML = `${totalRec.toLocaleString()} <span class="text-sm font-normal text-slate-500">m</span>`;
-      document.getElementById('kpiAllocated').innerHTML = `${totalAllocated.toLocaleString()} <span class="text-sm font-normal text-slate-500">m</span>`;
-      document.getElementById('kpiAvailable').innerHTML = `${totalAvail.toLocaleString()} <span class="text-sm font-normal text-slate-500">m</span>`;
-      document.getElementById('kpiCompletedCut').innerHTML = `${totalDone.toLocaleString()} <span class="text-sm font-normal text-slate-500">m</span>`;
-      const badgeStock = document.getElementById('badgeStockCount'); if (badgeStock) badgeStock.textContent = AppState.stock.length;
+      const totalRec = Math.round(stockList.reduce((sum, s) => sum + Number(s.totalMeters || 0), 0) * 10) / 10;
+      const totalBom = Math.round(bomList.reduce((sum, b) => sum + Number(b.meters || 0), 0) * 10) / 10;
+      const balance = Math.round((totalRec - totalBom) * 10) / 10;
+      const todayISO = typeof getLocalTodayISO === 'function' ? getLocalTodayISO() : new Date().toISOString().split('T')[0];
+      const todayItems = stockList.filter(s => s.date === todayISO);
+      const todayRec = Math.round(todayItems.reduce((sum, s) => sum + Number(s.totalMeters || 0), 0) * 10) / 10;
+
+      const elRec = document.getElementById('kpiTotalReceived');
+      if (elRec) elRec.innerHTML = `${totalRec.toLocaleString()} <span class="text-sm font-normal text-slate-500">m</span>`;
+      const elRecSub = document.getElementById('kpiTotalReceivedSub');
+      if (elRecSub) elRecSub.textContent = `${stockList.length} đợt nhận cáp`;
+
+      const elBom = document.getElementById('kpiTotalBomDemand');
+      if (elBom) elBom.innerHTML = `${totalBom.toLocaleString()} <span class="text-sm font-normal text-slate-500">m</span>`;
+      const elBomSub = document.getElementById('kpiTotalBomWoCount');
+      if (elBomSub) elBomSub.textContent = `${bomList.length} WO trong danh sách`;
+
+      const elBal = document.getElementById('kpiStockBalance');
+      const elBalSub = document.getElementById('kpiStockBalanceSub');
+      if (elBal) {
+        const sign = balance > 0 ? '+' : '';
+        elBal.className = `text-2xl font-extrabold font-mono mt-1 ${balance < 0 ? 'text-rose-600' : (balance > 0 ? 'text-emerald-600' : 'text-slate-800')}`;
+        elBal.innerHTML = `${sign}${balance.toLocaleString()} <span class="text-sm font-normal text-slate-500">m</span>`;
+      }
+      if (elBalSub) {
+        if (totalBom === 0) {
+          elBalSub.textContent = 'Chưa có WO trong List BOM';
+          elBalSub.className = 'mt-1.5 text-[11px] text-slate-500 font-medium';
+        } else if (balance < 0) {
+          const pct = Math.min(100, Math.round((totalRec / totalBom) * 100));
+          elBalSub.textContent = `Cần nhận thêm ${Math.abs(balance).toLocaleString()} m (${pct}%)`;
+          elBalSub.className = 'mt-1.5 text-[11px] text-rose-600 font-bold';
+        } else {
+          elBalSub.textContent = '✓ Đã nhận đủ theo Tổng BOM';
+          elBalSub.className = 'mt-1.5 text-[11px] text-emerald-600 font-bold';
+        }
+      }
+
+      const elToday = document.getElementById('kpiReceivedToday');
+      const elTodaySub = document.getElementById('kpiReceivedTodaySub');
+      if (elToday) elToday.innerHTML = `${todayRec.toLocaleString()} <span class="text-sm font-normal text-slate-500">m</span>`;
+      if (elTodaySub) elTodaySub.textContent = todayItems.length > 0 ? `${todayItems.length} đợt nhận trong hôm nay` : 'Hôm nay chưa có đợt nhận';
+
+      const badgeStock = document.getElementById('badgeStockCount'); if (badgeStock) badgeStock.textContent = (AppState.stock || []).length;
       const badgeCat = document.getElementById('badgeCatalogCount'); if (badgeCat) badgeCat.textContent = AppState.cableCatalog.length;
       const badgeWo = document.getElementById('badgeWoCount'); if (badgeWo) badgeWo.textContent = AppState.wos.length;
       const badgeSch = document.getElementById('badgeScheduleCount');
