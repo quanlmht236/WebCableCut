@@ -157,10 +157,12 @@ async function callCloudflareWorkersAI(aiBinding, systemInstruction, history, pr
 }
 
 async function callCloudflareWorkersAIVision(aiBinding, systemInstruction, prompt, imagePayload) {
-  const messages = [];
-  if (systemInstruction) {
-    messages.push({ role: 'system', content: systemInstruction.slice(0, 8000) });
-  }
+  const messages = [
+    {
+      role: 'system',
+      content: (systemInstruction || 'You are a precise OCR JSON extractor. Always respond with ONLY a single valid JSON object and no other text.').slice(0, 8000)
+    }
+  ];
   const dataUri = `data:${imagePayload.mimeType || 'image/jpeg'};base64,${imagePayload.base64}`;
   messages.push({
     role: 'user',
@@ -177,12 +179,9 @@ async function callCloudflareWorkersAIVision(aiBinding, systemInstruction, promp
       max_tokens: 512,
       stream: false
     });
-    const reply = String(
-      out?.response ||
-      out?.choices?.[0]?.message?.content ||
-      ''
-    ).trim();
-    if (reply) {
+    const rawOut = out?.response ?? out?.choices?.[0]?.message?.content ?? '';
+    const reply = (typeof rawOut === 'string' ? rawOut : JSON.stringify(rawOut)).trim();
+    if (reply && reply !== '{}' && reply !== '""') {
       return { ok: true, reply, model: CF_AI_VISION_MODEL, provider: 'cloudflare-ai-vision' };
     }
     return { ok: false, status: 500, error: 'Cloudflare Workers AI Vision không trả về kết quả.' };

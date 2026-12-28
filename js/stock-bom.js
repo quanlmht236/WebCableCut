@@ -2033,9 +2033,39 @@
           rawReply = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || '';
         }
 
+        console.log('[AI OCR rawReply]', rawReply);
+        let parsed = null;
         const jsonMatch = rawReply.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) throw new Error('Không phân tích được kết quả từ ảnh');
-        const parsed = JSON.parse(jsonMatch[0]);
+        if (jsonMatch) {
+          try {
+            parsed = JSON.parse(jsonMatch[0]);
+          } catch (e) {
+            parsed = null;
+          }
+        }
+        // Fallback: nếu model trả về dạng chữ tự do thay vì JSON, tự bóc mã cáp + số mét
+        if (!parsed) {
+          parsed = { cableCode: null, meters: null };
+          const lowerReply = rawReply.toLowerCase();
+          if (catalogCodes.length) {
+            const matchedCode = catalogCodes.find(c => lowerReply.includes(String(c).toLowerCase()));
+            if (matchedCode) parsed.cableCode = matchedCode;
+          }
+          if (!parsed.cableCode) {
+            const codeMatch = rawReply.match(/\b(?:33|941|942|943|957|964)-[A-Za-z0-9]+-[A-Za-z0-9-]+/);
+            if (codeMatch) parsed.cableCode = codeMatch[0];
+          }
+          const mMatch = rawReply.match(/(\d[\d,\.]*)\s*(km|mt|meters?|mét|m|ft|feet)\b/i);
+          if (mMatch) {
+            let num = Number(mMatch[1].replace(/,/g, ''));
+            const unit = mMatch[2].toLowerCase();
+            if (Number.isFinite(num) && num > 0) {
+              if (unit === 'km') num *= 1000;
+              else if (unit === 'ft' || unit === 'feet') num = Math.round(num * 0.3048 * 10) / 10;
+              parsed.meters = num;
+            }
+          }
+        }
 
         let detectedCode = typeof parsed.cableCode === 'string' ? parsed.cableCode.trim() : '';
         if (detectedCode && /^(null|none|n\/a|-)$/i.test(detectedCode)) detectedCode = '';
