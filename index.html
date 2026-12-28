@@ -142,16 +142,26 @@
   </nav>
   <!-- MAIN CONTAINER -->
   <main class="max-w-[1480px] mx-auto px-2.5 sm:px-6 lg:px-8 py-3.5 sm:py-5 flex-1 space-y-4 sm:space-y-6 w-full min-w-0">
-    <!-- SECTION 1: KHO CÁP XƯỞNG -->
+    <!-- SECTION 1: KHO CÁP & FANOUT XƯỞNG -->
     <section id="content-stock" class="space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+      <div class="flex flex-wrap items-center justify-between gap-2.5 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div class="flex items-center gap-2 min-w-0">
-          <span class="text-base font-extrabold text-slate-900 dark:text-white">📦 KHO CÁP XƯỞNG (FLOOR STOCK)</span>
-          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">| Nhận cáp hằng ngày &amp; đối chiếu tổng BOM theo List WO</span>
+          <span class="text-base font-extrabold text-slate-900 dark:text-white">📦 KHO CÁP &amp; FANOUT XƯỞNG (FLOOR STOCK)</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">| Nhận cáp &amp; fanout hằng ngày · đối chiếu tổng BOM theo List WO</span>
         </div>
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="openAddStockModal()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer flex items-center gap-1.5">
-            <span>+ Nhận Cáp (Chi Tiết)</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex p-1 rounded-2xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 gap-1 shadow-2xs" id="stockMaterialTabs">
+            <button type="button" id="btnStockMatCable" onclick="setStockMaterialMode('cable')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow-xs cursor-pointer transition-colors flex items-center gap-1.5">
+              <span>🧵 Cáp</span>
+              <span id="badgeMatCableCount" class="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] font-mono">0</span>
+            </button>
+            <button type="button" id="btnStockMatFanout" onclick="setStockMaterialMode('fanout')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 cursor-pointer transition-colors flex items-center gap-1.5">
+              <span>🔌 Fanout</span>
+              <span id="badgeMatFanoutCount" class="px-1.5 py-0.2 rounded-full bg-slate-200/80 dark:bg-slate-700 text-[10px] font-mono">0</span>
+            </button>
+          </div>
+          <button type="button" id="btnOpenAddStock" onclick="openAddStockModal()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer flex items-center gap-1.5">
+            <span id="btnOpenAddStockLabel">+ Nhận Cáp (Chi Tiết)</span>
           </button>
         </div>
       </div>
@@ -160,7 +170,7 @@
       <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
         <div class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
           <div class="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 w-full sm:w-auto">
-            <label class="text-[11px] sm:text-xs font-bold text-slate-700 whitespace-nowrap">Xem theo loại cáp:</label>
+            <label id="labelFilterStockCode" class="text-[11px] sm:text-xs font-bold text-slate-700 whitespace-nowrap">Xem theo loại cáp:</label>
             <select id="filterStockCableType" onchange="renderAll()" class="w-full sm:w-auto sm:max-w-xs px-3 py-2 sm:py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500">
               <option value="ALL">-- Tất Cả Các Loại Cáp --</option>
             </select>
@@ -175,7 +185,7 @@
             <input type="date" id="filterStockExactDate" onchange="renderStock()" class="hidden flex-1 sm:flex-none px-2.5 py-2 sm:py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500" />
           </div>
         </div>
-        <div class="hidden md:block text-[11px] text-slate-500 font-medium">
+        <div id="stockFilterHelperText" class="hidden md:block text-[11px] text-slate-500 font-medium">
           Cáp nhận hằng ngày tự cộng dồn so với Tổng BOM List WO
         </div>
       </div>
@@ -183,7 +193,7 @@
       <!-- 4 THẺ KPI TỔNG HỢP: NHẬN CÁP vs TỔNG BOM -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <p class="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider">Tổng cáp đã nhận</p>
+          <p id="kpiTotalReceivedTitle" class="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider">Tổng cáp đã nhận</p>
           <p id="kpiTotalReceived" class="text-xl sm:text-2xl font-extrabold font-mono text-emerald-600 mt-1">0 <span class="text-xs sm:text-sm font-normal text-slate-500">m</span></p>
           <div id="kpiTotalReceivedSub" class="mt-1 text-[11px] text-emerald-600 font-medium truncate">0 đợt nhận cáp</div>
         </div>
@@ -208,7 +218,7 @@
       <div id="stockCompareSection" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <h3 class="font-bold text-sm text-slate-800">📊 Đối Chiếu Theo Mã Cáp (Đã Nhận vs Tổng BOM)</h3>
+            <h3 id="stockCompareTitle" class="font-bold text-sm text-slate-800">📊 Đối Chiếu Theo Mã Cáp (Đã Nhận vs Tổng BOM)</h3>
             <span id="badgeCompareCableCount" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">0 mã</span>
           </div>
           <span class="text-xs text-slate-400">Tự động cộng dồn từ Phần 1 &amp; Phần 2</span>
@@ -217,11 +227,11 @@
           <table class="w-full text-left text-xs">
             <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
               <tr>
-                <th class="px-4 py-2.5">Mã Cáp</th>
+                <th id="thCompareCode" class="px-4 py-2.5">Mã Cáp</th>
                 <th class="px-4 py-2.5 text-right">Tổng BOM Cần (m)</th>
                 <th class="px-4 py-2.5 text-right">Tổng Đã Nhận (m)</th>
                 <th class="px-4 py-2.5 text-right">Thiếu / Dư (m)</th>
-                <th class="px-4 py-2.5 min-w-[160px]">Tiến Độ Nhận Cáp</th>
+                <th id="thCompareProgress" class="px-4 py-2.5 min-w-[160px]">Tiến Độ Nhận Cáp</th>
               </tr>
             </thead>
             <tbody id="stockCompareBody" class="divide-y divide-slate-100"></tbody>
@@ -236,10 +246,10 @@
           <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 rounded-t-2xl">
             <div>
               <h3 class="font-extrabold text-sm text-slate-800 flex items-center gap-2">
-                <span>🚚 Phần 1: Nhận Cáp Hằng Ngày</span>
+                <span id="dailyReceiveTitle">🚚 Phần 1: Nhận Cáp Hằng Ngày</span>
                 <span id="badgeDailyReceiveCount" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">0 đợt</span>
               </h3>
-              <p class="text-[11px] text-slate-400 mt-0.5">Ghi nhận từng đợt cáp giao về xưởng mỗi ngày</p>
+              <p id="dailyReceiveSub" class="text-[11px] text-slate-400 mt-0.5">Ghi nhận từng đợt cáp giao về xưởng mỗi ngày</p>
             </div>
           </div>
 
@@ -255,7 +265,7 @@
                 <input type="number" id="quickReceiveMeters" min="0.1" step="any" inputmode="decimal" required placeholder="vd: 5000" class="w-full min-h-[40px] sm:min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-bold text-emerald-700 focus:outline-none focus:border-emerald-500" />
               </div>
               <div class="col-span-2 sm:col-span-5 sm:order-2 relative" data-cable-combo="quick">
-                <label class="block text-[11px] font-bold text-slate-600 mb-1">Mã cáp (gõ tìm / chọn) *</label>
+                <label id="labelQuickReceiveCode" class="block text-[11px] font-bold text-slate-600 mb-1">Mã cáp (gõ tìm / chọn) *</label>
                 <div class="relative">
                   <input type="text" id="quickReceiveCable" autocomplete="off" required
                     onfocus="openCableCombo('quick')"
@@ -263,7 +273,7 @@
                     placeholder="Gõ tìm hoặc bấm chọn mã cáp..."
                     class="w-full min-h-[40px] sm:min-h-[36px] pl-3 pr-14 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-bold focus:outline-none focus:border-emerald-500" />
                   <button type="button" id="btnClearQuickCable" onclick="clearCableCombo('quick')" class="hidden absolute right-8 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-slate-400 hover:text-rose-500 flex items-center justify-center cursor-pointer text-sm font-bold" title="Xóa nhanh">&times;</button>
-                  <button type="button" onclick="toggleCableCombo('quick')" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-slate-400 hover:text-blue-500 flex items-center justify-center cursor-pointer" title="Mở danh sách mã cáp">
+                  <button type="button" onclick="toggleCableCombo('quick')" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-slate-400 hover:text-blue-500 flex items-center justify-center cursor-pointer" title="Mở danh sách mã">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
                   </button>
                 </div>
@@ -274,12 +284,12 @@
             <!-- Mô tả cáp tách riêng -->
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <div class="sm:col-span-7">
-                <label class="block text-[11px] font-bold text-slate-600 mb-1">Mô tả cáp (Desc)</label>
-                <div id="quickReceiveCableDesc" class="w-full px-3 py-2 rounded-xl border border-slate-200/80 bg-slate-100/70 text-slate-600 dark:text-slate-300 text-[11px] truncate min-h-[34px]" title="Mô tả cáp tự động theo mã cáp">—</div>
+                <label id="labelQuickReceiveDesc" class="block text-[11px] font-bold text-slate-600 mb-1">Mô tả cáp (Desc)</label>
+                <div id="quickReceiveCableDesc" class="w-full px-3 py-2 rounded-xl border border-slate-200/80 bg-slate-100/70 text-slate-600 dark:text-slate-300 text-[11px] truncate min-h-[34px]" title="Mô tả tự động theo mã">—</div>
               </div>
               <div class="sm:col-span-5">
                 <label class="block text-[11px] font-bold text-slate-600 mb-1">Người nhận *</label>
-                <input type="text" id="quickReceiveReceiver" required placeholder="Tên người nhận cáp..." class="w-full min-h-[38px] sm:min-h-[34px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold focus:outline-none focus:border-emerald-500" />
+                <input type="text" id="quickReceiveReceiver" required placeholder="Tên người nhận..." class="w-full min-h-[38px] sm:min-h-[34px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold focus:outline-none focus:border-emerald-500" />
               </div>
             </div>
 
@@ -290,7 +300,7 @@
                 <input type="text" id="quickReceiveNote" placeholder="vd: Đợt 1 sáng, kho giao thêm..." class="w-full min-h-[40px] sm:min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500" />
               </div>
               <div class="sm:col-span-4">
-                <button type="submit" class="w-full min-h-[42px] sm:min-h-[36px] py-2 sm:py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer">
+                <button type="submit" id="btnQuickReceiveSubmit" class="w-full min-h-[42px] sm:min-h-[36px] py-2 sm:py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer">
                   + Ghi Nhận Cáp
                 </button>
               </div>
@@ -301,13 +311,13 @@
               <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <label for="quickReceivePhoto" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200 text-xs sm:text-[11px] font-semibold cursor-pointer transition-colors w-full sm:w-auto">
                   <span>📷</span>
-                  <span>Chụp / Chọn ảnh nhận cáp</span>
+                  <span id="labelQuickReceivePhoto">Chụp / Chọn ảnh nhận cáp</span>
                 </label>
                 <input type="file" id="quickReceivePhoto" accept="image/*" onchange="onQuickReceivePhotoSelect(event)" class="hidden" />
                 <div id="quickReceivePhotoPreviewBox" class="hidden flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <img id="quickReceivePhotoPreview" src="" alt="Ảnh nhận cáp" class="w-10 h-10 rounded-lg object-cover border border-emerald-400 shadow-2xs" />
                   <span id="quickReceivePhotoMeta" class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">Đã chọn ảnh</span>
-                  <button type="button" id="btnScanQuickPhoto" onclick="scanStockPhotoWithAI('quick')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700 text-[11px] font-bold cursor-pointer transition-colors" title="Dùng AI đọc mã cáp và số mét từ ảnh tem">✨ Đọc tem AI</button>
+                  <button type="button" id="btnScanQuickPhoto" onclick="scanStockPhotoWithAI('quick')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700 text-[11px] font-bold cursor-pointer transition-colors" title="Dùng AI đọc mã và số mét từ ảnh tem">✨ Đọc tem AI</button>
                   <button type="button" onclick="clearQuickReceivePhoto()" class="text-rose-500 hover:text-rose-700 text-sm font-bold px-1.5 cursor-pointer" title="Bỏ ảnh">&times;</button>
                 </div>
               </div>
@@ -324,12 +334,14 @@
           <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="font-extrabold text-sm text-slate-800 flex items-center gap-2">
-                <span>📋 Phần 2: Tổng BOM Của List WO</span>
+                <span id="woBomSectionTitle">📋 Phần 2: Tổng BOM Của List WO</span>
                 <span id="badgeWoBomCount" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">0 WO</span>
               </h3>
               <p class="text-[11px] text-slate-400 mt-0.5">Chọn WO có sẵn hoặc nhập tay WO + số mét cần</p>
             </div>
           </div>
+
+          <datalist id="stockMaterialCodeDatalist"></datalist>
 
           <!-- Tab chuyển chế độ: Chọn theo WO | Nhập WO + Mét (Admin) -->
           <div class="admin-only p-4 bg-slate-50/70 border-b border-slate-100 space-y-3 text-xs">
@@ -356,8 +368,8 @@
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
                 <div class="sm:col-span-5">
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Mã cáp (tự lấy theo WO)</label>
-                  <select id="bomSelectCable" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold focus:outline-none focus:border-blue-500"></select>
+                  <label id="labelBomSelectCode" class="block text-[11px] font-bold text-slate-600 mb-1">Mã cáp (tự lấy theo WO)</label>
+                  <input type="text" id="bomSelectCable" list="stockMaterialCodeDatalist" autocomplete="off" placeholder="Chọn hoặc gõ mã..." class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-semibold focus:outline-none focus:border-blue-500" />
                 </div>
                 <div class="sm:col-span-4">
                   <label class="block text-[11px] font-bold text-slate-600 mb-1">Số mét BOM (m) *</label>
@@ -379,8 +391,8 @@
                   <input type="text" id="bomManualWo" required placeholder="vd: 425999" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-bold focus:outline-none focus:border-blue-500" />
                 </div>
                 <div class="sm:col-span-5">
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Mã cáp *</label>
-                  <select id="bomManualCable" required class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold focus:outline-none focus:border-blue-500"></select>
+                  <label id="labelBomManualCode" class="block text-[11px] font-bold text-slate-600 mb-1">Mã cáp *</label>
+                  <input type="text" id="bomManualCable" list="stockMaterialCodeDatalist" autocomplete="off" required placeholder="Gõ hoặc chọn mã..." class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-semibold focus:outline-none focus:border-blue-500" />
                 </div>
                 <div class="sm:col-span-3">
                   <label class="block text-[11px] font-bold text-slate-600 mb-1">Số mét (m) *</label>
@@ -408,7 +420,7 @@
                 <tr>
                   <th class="px-3.5 py-2.5 w-10 text-center">#</th>
                   <th class="px-3.5 py-2.5">Số WO</th>
-                  <th class="px-3.5 py-2.5">Mã Cáp</th>
+                  <th id="thWoBomCode" class="px-3.5 py-2.5">Mã Cáp</th>
                   <th class="px-3.5 py-2.5 text-right">Số Mét BOM (m)</th>
                   <th class="px-3.5 py-2.5 text-right w-20">Thao Tác</th>
                 </tr>
@@ -1329,8 +1341,15 @@
       </div>
       <input type="hidden" id="editStockId" value="" />
       <div class="space-y-3 text-xs">
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Loại vật tư *</label>
+          <select id="inputStockMaterialType" onchange="onModalStockMaterialChange()" class="w-full min-h-[40px] px-3 py-2 border rounded-xl bg-white font-bold focus:outline-none focus:border-blue-500">
+            <option value="cable">🧵 Cáp (Cable)</option>
+            <option value="fanout">🔌 Fanout</option>
+          </select>
+        </div>
         <div class="relative" data-cable-combo="modal">
-          <label class="font-semibold text-slate-700 block mb-1">Mã Cáp Thô (gõ tìm hoặc chọn) *</label>
+          <label id="labelModalStockCode" class="font-semibold text-slate-700 block mb-1">Mã Cáp Thô (gõ tìm hoặc chọn) *</label>
           <div class="relative">
             <input type="text" id="inputStockCableCodeSelect" autocomplete="off"
               onfocus="openCableCombo('modal')"
@@ -1338,14 +1357,14 @@
               placeholder="Gõ tìm hoặc bấm chọn mã cáp..."
               class="w-full min-h-[40px] pl-3 pr-14 py-2 border rounded-xl bg-white focus:outline-none focus:border-blue-500 font-mono font-bold" />
             <button type="button" id="btnClearModalCable" onclick="clearCableCombo('modal')" class="hidden absolute right-8 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-slate-400 hover:text-rose-500 flex items-center justify-center cursor-pointer text-sm font-bold" title="Xóa nhanh">&times;</button>
-            <button type="button" onclick="toggleCableCombo('modal')" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-slate-400 hover:text-blue-500 flex items-center justify-center cursor-pointer" title="Mở danh sách mã cáp">
+            <button type="button" onclick="toggleCableCombo('modal')" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-slate-400 hover:text-blue-500 flex items-center justify-center cursor-pointer" title="Mở danh sách mã">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
             </button>
           </div>
           <div id="modalStockCableMenu" class="cable-combo-menu hidden absolute left-0 right-0 mt-1.5 rounded-2xl max-h-56 overflow-y-auto custom-scroll p-1.5 z-50"></div>
         </div>
         <div>
-          <label class="font-semibold text-slate-700 block mb-1">Mô tả cáp (Desc)</label>
+          <label id="labelModalStockDesc" class="font-semibold text-slate-700 block mb-1">Mô tả cáp (Desc)</label>
           <div id="modalStockCableDesc" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 text-slate-600 dark:text-slate-300 text-xs min-h-[36px]">—</div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1359,7 +1378,7 @@
           </div>
         </div>
         <div>
-          <label class="font-semibold text-slate-700 block mb-1">Người Nhận Cáp *</label>
+          <label id="labelModalStockReceiver" class="font-semibold text-slate-700 block mb-1">Người Nhận Cáp *</label>
           <input type="text" id="inputStockReceiver" placeholder="Tên người nhận..." class="w-full min-h-[40px] px-3 py-2 border rounded-xl font-semibold focus:outline-none focus:border-blue-500" />
         </div>
         <div>
@@ -1385,7 +1404,7 @@
       </div>
       <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
         <button type="button" onclick="closeModal('modalAddStock')" class="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
-        <button type="button" onclick="saveStockForm()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer">Lưu Lô Cáp</button>
+        <button type="button" id="btnSaveStockModal" onclick="saveStockForm()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer">Lưu Lô Cáp</button>
       </div>
     </div>
   </div>
@@ -2854,10 +2873,10 @@
   <script src="js/auth.js?v=20261217_1"></script>
   <script src="js/google-sheets-api.js?v=20261201_1"></script>
   <script src="js/sync-sheets.js?v=20261228_1"></script>
-  <script src="js/stock-bom.js?v=20261228_11"></script>
-  <script src="js/schedule.js?v=20261228_2"></script>
+  <script src="js/stock-bom.js?v=20261228_12"></script>
+  <script src="js/schedule.js?v=20261228_3"></script>
   <script src="js/roster.js?v=20261228_7"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
-  <script src="js/app.js?v=20261228_6"></script>
+  <script src="js/app.js?v=20261228_7"></script>
 </body>
 </html>

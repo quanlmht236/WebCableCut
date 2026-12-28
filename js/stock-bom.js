@@ -1,6 +1,182 @@
 ﻿// ==========================================
 // INVENTORY (STOCK), CABLE CATALOG & BOM ENGINE
 // ==========================================
+    let currentStockMaterial = 'cable'; // 'cable' | 'fanout'
+
+    function getStockItemType(item) {
+      return item && item.materialType === 'fanout' ? 'fanout' : 'cable';
+    }
+
+    function getCurrentStockMaterial() {
+      return currentStockMaterial === 'fanout' ? 'fanout' : 'cable';
+    }
+
+    function getKnownMaterialCodes(type = getCurrentStockMaterial()) {
+      const targetType = type === 'fanout' ? 'fanout' : 'cable';
+      if (targetType === 'fanout') {
+        const codes = new Set();
+        (AppState.stock || []).forEach(s => {
+          if (getStockItemType(s) === 'fanout' && s.cableCode) codes.add(String(s.cableCode).trim());
+        });
+        (AppState.stockWoBomList || []).forEach(b => {
+          if (getStockItemType(b) === 'fanout' && b.cableCode) codes.add(String(b.cableCode).trim());
+        });
+        return Array.from(codes)
+          .filter(Boolean)
+          .sort((a, b) => a.localeCompare(b))
+          .map(code => ({ code, name: '' }));
+      }
+
+      const map = new Map();
+      (AppState.cableCatalog || []).forEach(c => {
+        const code = String(c?.code || '').trim();
+        if (code && !map.has(code.toLowerCase())) {
+          map.set(code.toLowerCase(), { code, name: c.name || '' });
+        }
+      });
+      (AppState.stock || []).forEach(s => {
+        if (getStockItemType(s) === 'cable' && s.cableCode) {
+          const code = String(s.cableCode).trim();
+          if (code && !map.has(code.toLowerCase())) map.set(code.toLowerCase(), { code, name: '' });
+        }
+      });
+      (AppState.stockWoBomList || []).forEach(b => {
+        if (getStockItemType(b) === 'cable' && b.cableCode) {
+          const code = String(b.cableCode).trim();
+          if (code && !map.has(code.toLowerCase())) map.set(code.toLowerCase(), { code, name: '' });
+        }
+      });
+      return Array.from(map.values());
+    }
+
+    function syncStockMaterialLabels() {
+      const isFanout = getCurrentStockMaterial() === 'fanout';
+      const stockAll = Array.isArray(AppState.stock) ? AppState.stock : [];
+      const cableCount = stockAll.filter(s => getStockItemType(s) === 'cable').length;
+      const fanoutCount = stockAll.filter(s => getStockItemType(s) === 'fanout').length;
+
+      const btnCable = document.getElementById('btnStockMatCable');
+      const btnFanout = document.getElementById('btnStockMatFanout');
+      const badgeCable = document.getElementById('badgeMatCableCount');
+      const badgeFanout = document.getElementById('badgeMatFanoutCount');
+
+      if (badgeCable) {
+        badgeCable.textContent = cableCount;
+        badgeCable.className = !isFanout
+          ? 'px-1.5 py-0.2 rounded-full bg-white/25 text-[10px] font-mono'
+          : 'px-1.5 py-0.2 rounded-full bg-slate-200/80 dark:bg-slate-700 text-[10px] font-mono';
+      }
+      if (badgeFanout) {
+        badgeFanout.textContent = fanoutCount;
+        badgeFanout.className = isFanout
+          ? 'px-1.5 py-0.2 rounded-full bg-white/25 text-[10px] font-mono'
+          : 'px-1.5 py-0.2 rounded-full bg-slate-200/80 dark:bg-slate-700 text-[10px] font-mono';
+      }
+
+      const idleTabCls = 'px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 cursor-pointer transition-colors flex items-center gap-1.5';
+      if (btnCable) btnCable.className = !isFanout
+        ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow-xs cursor-pointer transition-colors flex items-center gap-1.5'
+        : idleTabCls;
+      if (btnFanout) btnFanout.className = isFanout
+        ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-violet-600 text-white shadow-xs cursor-pointer transition-colors flex items-center gap-1.5'
+        : idleTabCls;
+
+      const setText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+      setText('btnOpenAddStockLabel', isFanout ? '+ Nhận Fanout (Chi Tiết)' : '+ Nhận Cáp (Chi Tiết)');
+      const btnOpenAdd = document.getElementById('btnOpenAddStock');
+      if (btnOpenAdd) {
+        btnOpenAdd.className = isFanout
+          ? 'px-3.5 py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer flex items-center gap-1.5'
+          : 'px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer flex items-center gap-1.5';
+      }
+      setText('labelFilterStockCode', isFanout ? 'Xem theo mã Fanout:' : 'Xem theo loại cáp:');
+      setText('stockFilterHelperText', isFanout
+        ? 'Fanout nhận hằng ngày tự cộng dồn so với Tổng BOM List WO'
+        : 'Cáp nhận hằng ngày tự cộng dồn so với Tổng BOM List WO');
+      setText('kpiTotalReceivedTitle', isFanout ? 'Tổng Fanout đã nhận' : 'Tổng cáp đã nhận');
+      setText('stockCompareTitle', isFanout
+        ? '📊 Đối Chiếu Theo Mã Fanout (Đã Nhận vs Tổng BOM)'
+        : '📊 Đối Chiếu Theo Mã Cáp (Đã Nhận vs Tổng BOM)');
+      setText('thCompareCode', isFanout ? 'Mã Fanout' : 'Mã Cáp');
+      setText('thCompareProgress', isFanout ? 'Tiến Độ Nhận Fanout' : 'Tiến Độ Nhận Cáp');
+      setText('dailyReceiveTitle', isFanout ? '🔌 Phần 1: Nhận Fanout Hằng Ngày' : '🚚 Phần 1: Nhận Cáp Hằng Ngày');
+      setText('dailyReceiveSub', isFanout
+        ? 'Ghi nhận từng đợt Fanout giao về xưởng mỗi ngày'
+        : 'Ghi nhận từng đợt cáp giao về xưởng mỗi ngày');
+      setText('labelQuickReceiveCode', isFanout ? 'Mã Fanout (gõ mới / chọn) *' : 'Mã cáp (gõ tìm / chọn) *');
+      setText('labelQuickReceiveDesc', isFanout ? 'Thông tin / Gợi ý Fanout' : 'Mô tả cáp (Desc)');
+      setText('labelQuickReceivePhoto', isFanout ? 'Chụp / Chọn ảnh nhận Fanout' : 'Chụp / Chọn ảnh nhận cáp');
+      setText('woBomSectionTitle', isFanout ? '📋 Phần 2: Tổng BOM Fanout (List WO)' : '📋 Phần 2: Tổng BOM Của List WO');
+      setText('labelBomSelectCode', isFanout ? 'Mã Fanout *' : 'Mã cáp (tự lấy theo WO)');
+      setText('labelBomManualCode', isFanout ? 'Mã Fanout *' : 'Mã cáp *');
+      setText('thWoBomCode', isFanout ? 'Mã Fanout' : 'Mã Cáp');
+
+      const quickInput = document.getElementById('quickReceiveCable');
+      if (quickInput) quickInput.placeholder = isFanout ? 'Gõ mã Fanout mới hoặc chọn...' : 'Gõ tìm hoặc bấm chọn mã cáp...';
+      const bomSelInput = document.getElementById('bomSelectCable');
+      if (bomSelInput) bomSelInput.placeholder = isFanout ? 'Gõ hoặc chọn mã Fanout...' : 'Chọn hoặc gõ mã...';
+      const bomManInput = document.getElementById('bomManualCable');
+      if (bomManInput) bomManInput.placeholder = isFanout ? 'Gõ hoặc chọn mã Fanout...' : 'Gõ hoặc chọn mã...';
+
+      const btnQuick = document.getElementById('btnQuickReceiveSubmit');
+      if (btnQuick) {
+        btnQuick.textContent = isFanout ? '+ Ghi Nhận Fanout' : '+ Ghi Nhận Cáp';
+        btnQuick.className = isFanout
+          ? 'w-full min-h-[42px] sm:min-h-[36px] py-2 sm:py-1.5 px-3 bg-violet-600 hover:bg-violet-700 active:scale-95 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer'
+          : 'w-full min-h-[42px] sm:min-h-[36px] py-2 sm:py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer';
+      }
+      const badgeDaily = document.getElementById('badgeDailyReceiveCount');
+      if (badgeDaily) {
+        badgeDaily.className = isFanout
+          ? 'px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 dark:bg-violet-950/70 dark:text-violet-300 text-[11px] font-bold'
+          : 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold';
+      }
+    }
+
+    function setStockMaterialMode(mode) {
+      currentStockMaterial = mode === 'fanout' ? 'fanout' : 'cable';
+      const filterEl = document.getElementById('filterStockCableType');
+      if (filterEl) filterEl.value = 'ALL';
+      const quickCableEl = document.getElementById('quickReceiveCable');
+      if (quickCableEl) quickCableEl.value = '';
+      const bomSelCable = document.getElementById('bomSelectCable');
+      if (bomSelCable) bomSelCable.value = '';
+      const bomManCable = document.getElementById('bomManualCable');
+      if (bomManCable) bomManCable.value = '';
+      syncStockMaterialLabels();
+      if (typeof updateCableDescPreview === 'function') updateCableDescPreview('quickReceiveCable', 'quickReceiveCableDesc');
+      if (typeof syncCableClearBtn === 'function') syncCableClearBtn('quick');
+      if (typeof closeAllCableCombos === 'function') closeAllCableCombos();
+      if (typeof renderCableDropdowns === 'function') renderCableDropdowns();
+      renderStock();
+      if (typeof updateKPIs === 'function') updateKPIs();
+    }
+
+    function onModalStockMaterialChange() {
+      const matType = document.getElementById('inputStockMaterialType')?.value === 'fanout' ? 'fanout' : 'cable';
+      const isFanout = matType === 'fanout';
+      const setText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+      setText('labelModalStockCode', isFanout ? 'Mã Fanout (gõ mới hoặc chọn) *' : 'Mã Cáp Thô (gõ tìm hoặc chọn) *');
+      setText('labelModalStockDesc', isFanout ? 'Thông tin / Gợi ý Fanout' : 'Mô tả cáp (Desc)');
+      setText('labelModalStockReceiver', isFanout ? 'Người Nhận Fanout *' : 'Người Nhận Cáp *');
+      const codeInput = document.getElementById('inputStockCableCodeSelect');
+      if (codeInput) codeInput.placeholder = isFanout ? 'Gõ mã Fanout mới hoặc chọn...' : 'Gõ tìm hoặc bấm chọn mã cáp...';
+      const saveBtn = document.getElementById('btnSaveStockModal');
+      if (saveBtn) {
+        saveBtn.textContent = isFanout ? 'Lưu Đợt Fanout' : 'Lưu Lô Cáp';
+        saveBtn.className = isFanout
+          ? 'px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer'
+          : 'px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer';
+      }
+      const editId = document.getElementById('editStockId')?.value || '';
+      if (!editId) {
+        setText('modalStockTitle', isFanout ? 'Ghi Nhận Fanout Mới' : 'Ghi Nhận Cáp Mới');
+      }
+      if (typeof updateCableDescPreview === 'function') {
+        updateCableDescPreview('inputStockCableCodeSelect', 'modalStockCableDesc');
+      }
+    }
+
     function getDefaultReceiverName() {
       const u = typeof AppState !== 'undefined' ? AppState.currentUser : null;
       return (u?.name || u?.username || '').trim();
@@ -15,12 +191,16 @@
     }
 
     function openAddStockModal() {
+      const matType = getCurrentStockMaterial();
+      const isFanout = matType === 'fanout';
       document.getElementById('editStockId').value = '';
-      document.getElementById('modalStockTitle').textContent = 'Ghi Nhận Cáp Mới';
+      const matEl = document.getElementById('inputStockMaterialType');
+      if (matEl) matEl.value = matType;
+      document.getElementById('modalStockTitle').textContent = isFanout ? 'Ghi Nhận Fanout Mới' : 'Ghi Nhận Cáp Mới';
       const codeEl = document.getElementById('inputStockCableCodeSelect');
       const currentFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
       if (codeEl) codeEl.value = currentFilter !== 'ALL' ? currentFilter : '';
-      if (typeof updateCableDescPreview === 'function') updateCableDescPreview('inputStockCableCodeSelect', 'modalStockCableDesc');
+      onModalStockMaterialChange();
       if (typeof syncCableClearBtn === 'function') syncCableClearBtn('modal');
       document.getElementById('inputStockMeters').value = '';
       document.getElementById('inputStockDate').value = typeof getLocalNowDateTimeISO === 'function' ? getLocalNowDateTimeISO() : '';
@@ -37,10 +217,13 @@
         showToast('Chỉ tài khoản tạo phiếu này hoặc Admin mới có quyền sửa!', '🔒');
         return;
       }
+      const matType = getStockItemType(s);
       document.getElementById('editStockId').value = s.id;
-      document.getElementById('modalStockTitle').textContent = `Điều Chỉnh Đợt Nhận (${s.cableCode})`;
+      const matEl = document.getElementById('inputStockMaterialType');
+      if (matEl) matEl.value = matType;
+      document.getElementById('modalStockTitle').textContent = `Điều Chỉnh Đợt Nhận ${matType === 'fanout' ? 'Fanout' : 'Cáp'} (${s.cableCode})`;
       document.getElementById('inputStockCableCodeSelect').value = s.cableCode || '';
-      if (typeof updateCableDescPreview === 'function') updateCableDescPreview('inputStockCableCodeSelect', 'modalStockCableDesc');
+      onModalStockMaterialChange();
       if (typeof syncCableClearBtn === 'function') syncCableClearBtn('modal');
       document.getElementById('inputStockMeters').value = s.totalMeters;
       document.getElementById('inputStockDate').value = s.receivedAt || (s.date ? `${s.date}T08:00` : (typeof getLocalNowDateTimeISO === 'function' ? getLocalNowDateTimeISO() : ''));
@@ -68,17 +251,19 @@
         showToast('Chỉ tài khoản tạo phiếu này hoặc Admin mới có quyền xóa!', '🔒');
         return;
       }
+      const isFanout = getStockItemType(s) === 'fanout';
+      const typeLabel = isFanout ? 'Fanout' : 'Lô Cáp';
       const ok = await openConfirmDialog({
-        title: `Xóa Lô Cáp: ${s.lotId}`,
-        subtitle: `Bạn có chắc chắn muốn xóa lô cáp này khỏi kho xưởng?`,
+        title: `Xóa ${typeLabel}: ${s.lotId}`,
+        subtitle: `Bạn có chắc chắn muốn xóa đợt nhận ${isFanout ? 'Fanout' : 'cáp'} này khỏi kho xưởng?`,
         itemHtml: `
           <div class="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
             <div class="font-bold font-mono text-slate-800 dark:text-slate-100">${escapeHtml(s.lotId)} • Mã: ${escapeHtml(s.cableCode)}</div>
             <div class="text-[11px] text-slate-500 dark:text-slate-400">Chiều dài: ${Number(s.totalMeters).toLocaleString()}m • Nhập: ${s.date || '---'}</div>
           </div>
         `,
-        confirmText: '🗑️ Xác Nhận Xóa Lô',
-        confirmIcon: '📦',
+        confirmText: `🗑️ Xác Nhận Xóa ${typeLabel}`,
+        confirmIcon: isFanout ? '🔌' : '📦',
         confirmType: 'danger'
       });
       if (!ok) return;
@@ -86,10 +271,12 @@
       if (s.hasPhoto && typeof deleteStockPhoto === 'function') deleteStockPhoto(s.id);
       saveState();
       renderStock();
-      showToast('Đã xóa lô cáp ' + s.lotId, '🗑️');
+      showToast(`Đã xóa ${isFanout ? 'đợt Fanout ' : 'lô cáp '}` + s.lotId, '🗑️');
     }
     async function saveStockForm() {
       const id = document.getElementById('editStockId').value;
+      const materialType = document.getElementById('inputStockMaterialType')?.value === 'fanout' ? 'fanout' : 'cable';
+      const isFanout = materialType === 'fanout';
       const code = (document.getElementById('inputStockCableCodeSelect')?.value || '').trim();
       const meters = Number(document.getElementById('inputStockMeters').value);
       const rawDateTime = document.getElementById('inputStockDate').value || (typeof getLocalNowDateTimeISO === 'function' ? getLocalNowDateTimeISO() : '');
@@ -97,10 +284,10 @@
       const receivedAt = rawDateTime.includes('T') ? rawDateTime : `${date}T${getLocalNowTimeHM()}`;
       const receiver = (document.getElementById('inputStockReceiver')?.value || '').trim() || getDefaultReceiverName();
       const note = document.getElementById('inputStockNote').value.trim();
-      if (!code || !meters || meters <= 0) { alert('Vui lòng chọn mã cáp và nhập số mét hợp lệ!'); return; }
+      if (!code || !meters || meters <= 0) { alert(`Vui lòng chọn/nhập mã ${isFanout ? 'Fanout' : 'cáp'} và số mét hợp lệ!`); return; }
       const dParts = date.split('-');
       const ddmm = dParts.length === 3 ? `${dParts[2]}${dParts[1]}` : '0000';
-      const autoLot = `NHAN-${ddmm}-${Math.floor(100 + Math.random() * 900)}`;
+      const autoLot = `${isFanout ? 'FO' : 'NHAN'}-${ddmm}-${Math.floor(100 + Math.random() * 900)}`;
       let targetId = id;
       if (id) {
         const idx = AppState.stock.findIndex(s => s.id === id);
@@ -121,15 +308,15 @@
           } else if (_modalStockPhotoDataUrl) {
             hasPhoto = true;
             if (typeof saveStockPhoto === 'function') {
-              const res = await saveStockPhoto(id, _modalStockPhotoDataUrl, { date, cableCode: code, lotId: lot });
+              const res = await saveStockPhoto(id, _modalStockPhotoDataUrl, { date, cableCode: code, lotId: lot, materialType });
               if (res?.photoUrl) {
                 photoUrl = res.photoUrl;
                 photoPublicId = res.photoPublicId || '';
               }
             }
           }
-          AppState.stock[idx] = { ...AppState.stock[idx], lotId: lot, cableCode: code, totalMeters: meters, date, receivedAt, receiver, note, hasPhoto, photoUrl, photoPublicId };
-          showToast(`Đã cập nhật đợt nhận ${code}`, '✓');
+          AppState.stock[idx] = { ...AppState.stock[idx], materialType, lotId: lot, cableCode: code, totalMeters: meters, date, receivedAt, receiver, note, hasPhoto, photoUrl, photoPublicId };
+          showToast(`Đã cập nhật đợt nhận ${isFanout ? 'Fanout' : 'cáp'} ${code}`, '✓');
         }
       } else {
         targetId = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
@@ -137,7 +324,7 @@
         let photoUrl = '';
         let photoPublicId = '';
         if (hasPhoto && typeof saveStockPhoto === 'function') {
-          const res = await saveStockPhoto(targetId, _modalStockPhotoDataUrl, { date, cableCode: code, lotId: autoLot });
+          const res = await saveStockPhoto(targetId, _modalStockPhotoDataUrl, { date, cableCode: code, lotId: autoLot, materialType });
           if (res?.photoUrl) {
             photoUrl = res.photoUrl;
             photoPublicId = res.photoPublicId || '';
@@ -145,8 +332,8 @@
         }
         const createdBy = (AppState.currentUser?.username || '').trim();
         const createdByName = (AppState.currentUser?.name || createdBy).trim();
-        AppState.stock.push({ id: targetId, lotId: autoLot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, receivedAt, receiver, createdBy, createdByName, note, hasPhoto, photoUrl, photoPublicId });
-        showToast(`Đã ghi nhận +${meters.toLocaleString()}m cáp ${code}`, '✓');
+        AppState.stock.push({ id: targetId, materialType, lotId: autoLot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, receivedAt, receiver, createdBy, createdByName, note, hasPhoto, photoUrl, photoPublicId });
+        showToast(`Đã ghi nhận +${meters.toLocaleString()}m ${isFanout ? 'Fanout' : 'cáp'} ${code}`, '✓');
       }
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(null);
       saveState(); closeModal('modalAddStock');
@@ -1071,6 +1258,8 @@
 
     async function quickAddDailyCableReceive(e) {
       if (e && e.preventDefault) e.preventDefault();
+      const materialType = getCurrentStockMaterial();
+      const isFanout = materialType === 'fanout';
       const rawDateTime = document.getElementById('quickReceiveDate')?.value || getLocalNowDateTimeISO();
       const date = extractDateOnly(rawDateTime) || getLocalTodayISO();
       const receivedAt = rawDateTime.includes('T') ? rawDateTime : `${date}T${getLocalNowTimeHM()}`;
@@ -1080,7 +1269,7 @@
       const note = (document.getElementById('quickReceiveNote')?.value || '').trim();
 
       if (!code) {
-        alert('Vui lòng chọn mã cáp!');
+        alert(`Vui lòng chọn hoặc nhập mã ${isFanout ? 'Fanout' : 'cáp'}!`);
         return;
       }
       if (!meters || meters <= 0 || !Number.isFinite(meters)) {
@@ -1089,14 +1278,14 @@
       }
       const dParts = date.split('-');
       const ddmm = dParts.length === 3 ? `${dParts[2]}${dParts[1]}` : '0000';
-      const lot = `NHAN-${ddmm}-${Math.floor(100 + Math.random() * 900)}`;
+      const lot = `${isFanout ? 'FO' : 'NHAN'}-${ddmm}-${Math.floor(100 + Math.random() * 900)}`;
 
       const newId = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
       const hasPhoto = Boolean(_quickReceivePhotoDataUrl);
       let photoUrl = '';
       let photoPublicId = '';
       if (hasPhoto) {
-        const res = await saveStockPhoto(newId, _quickReceivePhotoDataUrl, { date, cableCode: code, lotId: lot });
+        const res = await saveStockPhoto(newId, _quickReceivePhotoDataUrl, { date, cableCode: code, lotId: lot, materialType });
         if (res?.photoUrl) {
           photoUrl = res.photoUrl;
           photoPublicId = res.photoPublicId || '';
@@ -1108,6 +1297,7 @@
       const createdByName = (AppState.currentUser?.name || createdBy).trim();
       AppState.stock.push({
         id: newId,
+        materialType,
         lotId: lot,
         cableCode: code,
         totalMeters: Math.round(meters * 10) / 10,
@@ -1137,7 +1327,7 @@
       closeAllCableCombos();
 
       saveState();
-      showToast(`Đã ghi nhận +${meters.toLocaleString()}m cáp ${code}${photoUrl ? ' (đã lên Cloudinary ☁️)' : (hasPhoto ? ' (kèm ảnh 📷)' : '')}`, '🚚');
+      showToast(`Đã ghi nhận +${meters.toLocaleString()}m ${isFanout ? 'Fanout' : 'cáp'} ${code}${photoUrl ? ' (đã lên Cloudinary ☁️)' : (hasPhoto ? ' (kèm ảnh 📷)' : '')}`, isFanout ? '🔌' : '🚚');
     }
 
     let _woBomInputMode = 'select';
@@ -1234,11 +1424,22 @@
       const wo = (AppState.wos || []).find(w => (w.id || w.woNumber) === val);
       if (!wo) return;
       const info = getWoComputedBomInfo(wo);
-      const cableSel = document.getElementById('bomSelectCable');
+      const matType = getCurrentStockMaterial();
+      const cableEl = document.getElementById('bomSelectCable');
       const metersEl = document.getElementById('bomSelectMeters');
-      if (cableSel && info.cableCode) {
-        ensureSelectHasOption(cableSel, info.cableCode, info.cableCode);
-        cableSel.value = info.cableCode;
+      if (cableEl) {
+        if (matType === 'cable') {
+          if (info.cableCode) {
+            if (cableEl.tagName === 'SELECT') ensureSelectHasOption(cableEl, info.cableCode, info.cableCode);
+            cableEl.value = info.cableCode;
+          }
+        } else {
+          // Chế độ Fanout: giữ nguyên mã đang gõ, hoặc lấy mã đang lọc nếu có
+          const curFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
+          if (!cableEl.value.trim() && curFilter !== 'ALL') {
+            cableEl.value = curFilter;
+          }
+        }
       }
       if (metersEl) {
         metersEl.value = info.meters > 0 ? info.meters : '';
@@ -1251,13 +1452,20 @@
         showToast('Chỉ Admin mới có quyền chỉnh sửa List WO BOM!', '🔒');
         return;
       }
+      const materialType = getCurrentStockMaterial();
+      const isFanout = materialType === 'fanout';
       const val = document.getElementById('bomWoSelect')?.value || '';
       const wo = (AppState.wos || []).find(w => (w.id || w.woNumber) === val);
       if (!wo) {
         alert('Vui lòng chọn một WO từ danh sách!');
         return;
       }
-      const cableCode = (document.getElementById('bomSelectCable')?.value || '').trim() || wo.cableCode || 'CHUA-RO';
+      const rawCode = (document.getElementById('bomSelectCable')?.value || '').trim();
+      const cableCode = isFanout ? rawCode : (rawCode || wo.cableCode || 'CHUA-RO');
+      if (isFanout && !cableCode) {
+        alert('Vui lòng nhập mã Fanout!');
+        return;
+      }
       const meters = Number(document.getElementById('bomSelectMeters')?.value);
       if (!meters || meters <= 0 || !Number.isFinite(meters)) {
         alert('Vui lòng nhập số mét BOM hợp lệ (> 0)!');
@@ -1267,6 +1475,7 @@
       if (!Array.isArray(AppState.stockWoBomList)) AppState.stockWoBomList = [];
       AppState.stockWoBomList.push({
         id: 'wb_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        materialType,
         woNumber: String(wo.woNumber || '').trim(),
         pn: String(wo.pn || '').trim(),
         cableCode,
@@ -1282,7 +1491,7 @@
       if (metersEl) metersEl.value = '';
 
       saveState();
-      showToast(`Đã thêm WO ${wo.woNumber} (${meters.toLocaleString()}m · ${cableCode}) vào List BOM`, '📋');
+      showToast(`Đã thêm WO ${wo.woNumber} (${meters.toLocaleString()}m · ${cableCode}) vào List BOM ${isFanout ? 'Fanout' : 'Cáp'}`, '📋');
     }
 
     function addWoBomManual(e) {
@@ -1291,6 +1500,8 @@
         showToast('Chỉ Admin mới có quyền chỉnh sửa List WO BOM!', '🔒');
         return;
       }
+      const materialType = getCurrentStockMaterial();
+      const isFanout = materialType === 'fanout';
       const woNumber = (document.getElementById('bomManualWo')?.value || '').trim();
       const cableCode = (document.getElementById('bomManualCable')?.value || '').trim();
       const meters = Number(document.getElementById('bomManualMeters')?.value);
@@ -1301,7 +1512,7 @@
         return;
       }
       if (!cableCode) {
-        alert('Vui lòng chọn mã cáp!');
+        alert(`Vui lòng nhập mã ${isFanout ? 'Fanout' : 'cáp'}!`);
         return;
       }
       if (!meters || meters <= 0 || !Number.isFinite(meters)) {
@@ -1312,6 +1523,7 @@
       if (!Array.isArray(AppState.stockWoBomList)) AppState.stockWoBomList = [];
       AppState.stockWoBomList.push({
         id: 'wb_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        materialType,
         woNumber,
         pn: '',
         cableCode,
@@ -1327,7 +1539,7 @@
       document.getElementById('bomManualWo')?.focus();
 
       saveState();
-      showToast(`Đã thêm WO ${woNumber} (${meters.toLocaleString()}m · ${cableCode}) vào List BOM`, '📋');
+      showToast(`Đã thêm WO ${woNumber} (${meters.toLocaleString()}m · ${cableCode}) vào List BOM ${isFanout ? 'Fanout' : 'Cáp'}`, '📋');
     }
 
     function editWoBomMeters(id) {
@@ -1387,9 +1599,12 @@
       const badge = document.getElementById('badgeCompareCableCount');
       if (!tbody) return;
 
+      syncStockMaterialLabels();
+      const matType = getCurrentStockMaterial();
+      const isFanout = matType === 'fanout';
       const selectedFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
-      const stockAll = Array.isArray(AppState.stock) ? AppState.stock : [];
-      const bomAll = Array.isArray(AppState.stockWoBomList) ? AppState.stockWoBomList : [];
+      const stockAll = (Array.isArray(AppState.stock) ? AppState.stock : []).filter(s => getStockItemType(s) === matType);
+      const bomAll = (Array.isArray(AppState.stockWoBomList) ? AppState.stockWoBomList : []).filter(b => getStockItemType(b) === matType);
 
       const byCode = new Map();
       const ensure = (code) => {
@@ -1415,11 +1630,11 @@
       if (badge) badge.textContent = `${rows.length} mã`;
 
       if (rows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-slate-400">Chưa có dữ liệu nhận cáp hoặc List WO BOM để đối chiếu.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center py-6 text-slate-400">Chưa có dữ liệu nhận ${isFanout ? 'Fanout' : 'cáp'} hoặc List WO BOM để đối chiếu.</td></tr>`;
         return;
       }
 
-      const catalogMap = new Map((AppState.cableCatalog || []).map(c => [c.code, c.name]));
+      const catalogMap = isFanout ? new Map() : new Map((AppState.cableCatalog || []).map(c => [c.code, c.name]));
 
       tbody.innerHTML = rows.map(r => {
         const diff = Math.round((r.received - r.bom) * 10) / 10;
@@ -1429,10 +1644,11 @@
           ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">Thiếu ${Math.abs(diff).toLocaleString()} m</span>`
           : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">${diff === 0 ? '✓ Đủ' : 'Dư +' + diff.toLocaleString() + ' m'}</span>`;
         const barColor = diff < 0 ? (pct >= 70 ? 'bg-amber-500' : 'bg-rose-500') : 'bg-emerald-500';
+        const codeColorCls = isFanout ? 'text-violet-700 dark:text-violet-300' : 'text-blue-700 dark:text-sky-300';
         return `
           <tr class="hover:bg-slate-50 transition-colors">
             <td class="px-4 py-2.5">
-              <div class="font-mono font-bold text-blue-700 dark:text-sky-300">${escapeHtml(r.code)}</div>
+              <div class="font-mono font-bold ${codeColorCls}">${escapeHtml(r.code)}</div>
               ${cableName ? `<div class="text-[11px] text-slate-400 truncate max-w-[240px]" title="${escapeHtml(cableName)}">${escapeHtml(cableName)}</div>` : ''}
             </td>
             <td class="px-4 py-2.5 text-right font-mono font-bold text-slate-800">
@@ -1462,12 +1678,14 @@
       const badge = document.getElementById('badgeDailyReceiveCount');
       if (!container) return;
 
+      const matType = getCurrentStockMaterial();
+      const isFanout = matType === 'fanout';
       const selectedFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
       const dateMode = document.getElementById('filterStockDateMode')?.value || 'ALL';
       const exactDate = document.getElementById('filterStockExactDate')?.value || getLocalTodayISO();
       const todayISO = getLocalTodayISO();
 
-      let items = Array.isArray(AppState.stock) ? [...AppState.stock] : [];
+      let items = (Array.isArray(AppState.stock) ? AppState.stock : []).filter(s => getStockItemType(s) === matType);
       if (selectedFilter !== 'ALL') {
         items = items.filter(s => s.cableCode === selectedFilter);
       }
@@ -1480,12 +1698,15 @@
       if (badge) badge.textContent = `${items.length} đợt`;
 
       if (items.length === 0) {
-        container.innerHTML = '<div class="text-center py-8 text-xs text-slate-400">Chưa có đợt nhận cáp nào phù hợp bộ lọc. Hãy nhập ở form phía trên.</div>';
+        container.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">Chưa có đợt nhận ${isFanout ? 'Fanout' : 'cáp'} nào phù hợp bộ lọc. Hãy nhập ở form phía trên.</div>`;
         return;
       }
 
       // Nhóm theo ngày (mới nhất lên trên)
-      const catalogMap = new Map((AppState.cableCatalog || []).map(c => [String(c.code || '').toLowerCase(), c.name || '']));
+      const catalogMap = isFanout ? new Map() : new Map((AppState.cableCatalog || []).map(c => [String(c.code || '').toLowerCase(), c.name || '']));
+      const codeBadgeCls = isFanout
+        ? 'px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 font-mono font-bold text-[11px]'
+        : 'px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300 font-mono font-bold text-[11px]';
       const groups = new Map();
       items.forEach(item => {
         const d = item.date || '0000-00-00';
@@ -1510,7 +1731,7 @@
             <div class="min-w-0 flex-1 space-y-1">
               <div class="flex flex-wrap items-center gap-1.5">
                 ${timeHM ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono font-bold text-[10px]">🕒 ${escapeHtml(timeHM)}</span>` : ''}
-                <span class="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300 font-mono font-bold text-[11px]">${escapeHtml(item.cableCode || '-')}</span>
+                <span class="${codeBadgeCls}">${escapeHtml(item.cableCode || '-')}</span>
                 ${desc ? `<span class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-full sm:max-w-[260px]" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>` : ''}
               </div>
               <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-400">
@@ -1555,8 +1776,10 @@
       const badge = document.getElementById('badgeWoBomCount');
       if (!tbody) return;
 
+      const matType = getCurrentStockMaterial();
+      const isFanout = matType === 'fanout';
       const selectedFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
-      const allList = Array.isArray(AppState.stockWoBomList) ? AppState.stockWoBomList : [];
+      const allList = (Array.isArray(AppState.stockWoBomList) ? AppState.stockWoBomList : []).filter(x => getStockItemType(x) === matType);
       const items = selectedFilter === 'ALL' ? allList : allList.filter(x => x.cableCode === selectedFilter);
 
       const totalMeters = Math.round(items.reduce((sum, x) => sum + Number(x.meters || 0), 0) * 10) / 10;
@@ -1565,11 +1788,14 @@
       if (badge) badge.textContent = `${items.length} WO`;
 
       if (items.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-slate-400">Chưa có WO nào trong List BOM. Chọn theo WO hoặc nhập tay ở khung trên.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center py-8 text-slate-400">Chưa có WO nào trong List BOM ${isFanout ? 'Fanout' : 'Cáp'}. Chọn theo WO hoặc nhập tay ở khung trên.</td></tr>`;
         return;
       }
 
       const isAdmin = AppState.currentUser && AppState.currentUser.role === 'admin';
+      const codeBadgeCls = isFanout
+        ? 'px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 font-mono font-bold text-[11px]'
+        : 'px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300 font-mono font-bold text-[11px]';
       tbody.innerHTML = items.map((item, idx) => `
         <tr class="hover:bg-slate-50 transition-colors">
           <td class="px-3.5 py-2.5 text-center font-mono text-slate-400">${idx + 1}</td>
@@ -1578,7 +1804,7 @@
             ${item.note ? `<div class="text-[10px] text-slate-400 truncate max-w-[160px]" title="${escapeHtml(item.note)}">${escapeHtml(item.note)}</div>` : ''}
           </td>
           <td class="px-3.5 py-2.5">
-            <span class="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300 font-mono font-bold text-[11px]">${escapeHtml(item.cableCode || '-')}</span>
+            <span class="${codeBadgeCls}">${escapeHtml(item.cableCode || '-')}</span>
           </td>
           <td class="px-3.5 py-2.5 text-right font-mono font-extrabold text-blue-700 dark:text-sky-300">${Number(item.meters || 0).toLocaleString()} m</td>
           <td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1">
@@ -1706,10 +1932,11 @@
       const dateStr = (meta.date ? String(meta.date).replace(/[^0-9]/g, '') : `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`).slice(0, 8);
       const timeStr = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
       const clean = (s) => String(s || '').trim().replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
-      const cable = clean(meta.cableCode) || 'cap';
+      const prefix = meta.materialType === 'fanout' ? 'nhan-fanout' : 'nhan-cap';
+      const cable = clean(meta.cableCode) || (meta.materialType === 'fanout' ? 'fanout' : 'cap');
       const lot = clean(meta.lotId) || 'lot';
       const rand = Math.random().toString(36).slice(2, 6);
-      return `nhan-cap_${dateStr}_${timeStr}_${cable}_${lot}_${rand}`;
+      return `${prefix}_${dateStr}_${timeStr}_${cable}_${lot}_${rand}`;
     }
 
     function getCloudinaryThumbUrl(url) {
@@ -1916,7 +2143,8 @@
       const dlEl = document.getElementById('photoViewerDownload');
 
       const timeHM = item ? extractTimeOnly(item.receivedAt || item.date) : '';
-      if (titleEl) titleEl.textContent = item ? `Ảnh nhận cáp: ${item.cableCode}` : 'Ảnh Nhận Cáp';
+      const isFanout = item ? getStockItemType(item) === 'fanout' : false;
+      if (titleEl) titleEl.textContent = item ? `Ảnh nhận ${isFanout ? 'Fanout' : 'cáp'}: ${item.cableCode}` : 'Ảnh Nhận Cáp / Fanout';
       if (subEl) subEl.textContent = item ? `${Number(item.totalMeters || 0).toLocaleString()} m • ${formatStockDateVN(item.date)}${timeHM ? ' ' + timeHM : ''}${item.receiver ? ' • 👤 ' + item.receiver : ''}${item.note ? ' • ' + item.note : ''}` : '';
       if (loadingEl) { loadingEl.textContent = '⏳ Đang tải ảnh...'; loadingEl.classList.remove('hidden'); }
       if (imgEl) { imgEl.src = ''; imgEl.classList.add('hidden'); }
@@ -1949,6 +2177,20 @@
       if (!code) {
         descEl.textContent = '—';
         descEl.title = '';
+        return;
+      }
+      const type = inputId === 'inputStockCableCodeSelect'
+        ? (document.getElementById('inputStockMaterialType')?.value === 'fanout' ? 'fanout' : 'cable')
+        : getCurrentStockMaterial();
+      if (type === 'fanout') {
+        const lower = code.toLowerCase();
+        const recCount = (AppState.stock || []).filter(s => getStockItemType(s) === 'fanout' && String(s.cableCode || '').trim().toLowerCase() === lower).length;
+        const bomCount = (AppState.stockWoBomList || []).filter(b => getStockItemType(b) === 'fanout' && String(b.cableCode || '').trim().toLowerCase() === lower).length;
+        const text = (recCount > 0 || bomCount > 0)
+          ? `Mã Fanout đã có (${recCount} đợt nhận · ${bomCount} WO BOM)`
+          : 'Mã Fanout mới (sẽ tự lưu vào gợi ý)';
+        descEl.textContent = text;
+        descEl.title = text;
         return;
       }
       const match = (AppState.cableCatalog || []).find(c => String(c.code || '').toLowerCase() === code.toLowerCase());
@@ -2094,12 +2336,16 @@
       if (metaEl) metaEl.textContent = '✨ AI đang đọc tem...';
 
       try {
-        const catalogCodes = (AppState.cableCatalog || []).map(c => c.code).filter(Boolean).slice(0, 150);
+        const matType = isModal
+          ? (document.getElementById('inputStockMaterialType')?.value === 'fanout' ? 'fanout' : 'cable')
+          : getCurrentStockMaterial();
+        const isFanout = matType === 'fanout';
+        const catalogCodes = getKnownMaterialCodes(matType).map(c => c.code).filter(Boolean).slice(0, 150);
         const prompt = [
-          'Read this optical cable drum label (the text may be rotated 90/180/270 degrees). Extract EXACTLY 2 fields (do NOT guess if unreadable):',
-          '1) cableCode: The cable part code usually next to "(PN)", "PN", "Part No", "Item", or "Code" (e.g., 33-2130-288-46, 33-2126-16, 941-1048-1-45). Prefer an exact match from the workshop catalog below if present. Return null if not visible.',
-          '2) meters: The length of THIS SINGLE DRUM in meters (positive number, no commas). Prefer the line labeled "Length" (e.g., "Length 2230 m") and IGNORE "total length" of the whole order if both appear. If unit is FT/FEET multiply by 0.3048 (round to 1 decimal); if KM multiply by 1000. Return null if not visible.',
-          'Workshop cable codes: ' + (catalogCodes.length ? catalogCodes.join(', ') : '(none)'),
+          `Read this optical ${isFanout ? 'fanout / cable' : 'cable'} drum label (the text may be rotated 90/180/270 degrees). Extract EXACTLY 2 fields (do NOT guess if unreadable):`,
+          `1) cableCode: The ${isFanout ? 'fanout/cable' : 'cable'} part code usually next to "(PN)", "PN", "Part No", "Item", or "Code" (e.g., 33-2130-288-46, 33-2126-16, 941-1048-1-45). Prefer an exact match from the workshop catalog below if present. Return null if not visible.`,
+          '2) meters: The length of THIS SINGLE DRUM/COIL in meters (positive number, no commas). Prefer the line labeled "Length" (e.g., "Length 2230 m") and IGNORE "total length" of the whole order if both appear. If unit is FT/FEET multiply by 0.3048 (round to 1 decimal); if KM multiply by 1000. Return null if not visible.',
+          `Workshop ${isFanout ? 'fanout' : 'cable'} codes: ` + (catalogCodes.length ? catalogCodes.join(', ') : '(none)'),
           'Reply with ONLY a single valid JSON object: {"cableCode": string|null, "meters": number|null}'
         ].join('\n');
 
@@ -2187,15 +2433,18 @@
     function renderCableComboMenu(target, query = '') {
       const { input, menu } = getCableComboRefs(target);
       if (!menu) return;
+      const type = target === 'modal'
+        ? (document.getElementById('inputStockMaterialType')?.value === 'fanout' ? 'fanout' : 'cable')
+        : getCurrentStockMaterial();
       const q = String(query || '').trim().toLowerCase();
       const currentVal = String(input?.value || '').trim().toLowerCase();
-      const list = (AppState.cableCatalog || []).filter(c => {
+      const list = getKnownMaterialCodes(type).filter(c => {
         if (!q) return true;
         return String(c.code || '').toLowerCase().includes(q) || String(c.name || '').toLowerCase().includes(q);
       });
 
       if (list.length === 0) {
-        menu.innerHTML = `<div class="px-3 py-2.5 text-xs text-slate-400 text-center">Không thấy mã khớp — có thể giữ nguyên mã bạn vừa gõ</div>`;
+        menu.innerHTML = `<div class="px-3 py-2.5 text-xs text-slate-400 text-center">${type === 'fanout' ? 'Chưa có mã Fanout gợi ý — gõ mã mới để lưu' : 'Không thấy mã khớp — có thể giữ nguyên mã bạn vừa gõ'}</div>`;
         return;
       }
 
@@ -2271,6 +2520,12 @@
       }
     });
 
+    window.getStockItemType = getStockItemType;
+    window.getCurrentStockMaterial = getCurrentStockMaterial;
+    window.getKnownMaterialCodes = getKnownMaterialCodes;
+    window.setStockMaterialMode = setStockMaterialMode;
+    window.syncStockMaterialLabels = syncStockMaterialLabels;
+    window.onModalStockMaterialChange = onModalStockMaterialChange;
     window.getDefaultReceiverName = getDefaultReceiverName;
     window.openCableCombo = openCableCombo;
     window.toggleCableCombo = toggleCableCombo;

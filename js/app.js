@@ -240,6 +240,7 @@
     }
 
     function renderStock() {
+      if (typeof syncStockMaterialLabels === 'function') syncStockMaterialLabels();
       const quickDate = document.getElementById('quickReceiveDate');
       if (quickDate && !quickDate.value && typeof getLocalNowDateTimeISO === 'function') {
         quickDate.value = getLocalNowDateTimeISO();
@@ -259,7 +260,7 @@
       if (!tbody) return;
       tbody.innerHTML = '';
       AppState.cableCatalog.forEach(c => {
-        const totalMeters = AppState.stock.filter(s => s.cableCode === c.code).reduce((sum, s) => sum + Number(s.totalMeters || 0), 0);
+        const totalMeters = AppState.stock.filter(s => (s.materialType || 'cable') === 'cable' && s.cableCode === c.code).reduce((sum, s) => sum + Number(s.totalMeters || 0), 0);
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50 transition-colors';
         tr.innerHTML = `

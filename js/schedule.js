@@ -2184,16 +2184,34 @@
       const filterSelect = document.getElementById('filterStockCableType');
       const stockSelect = document.getElementById('inputStockCableCodeSelect');
       const woSelect = document.getElementById('inputWoCableSelect');
+      const matType = typeof getCurrentStockMaterial === 'function' ? getCurrentStockMaterial() : 'cable';
+      const isFanout = matType === 'fanout';
+      const matItems = typeof getKnownMaterialCodes === 'function'
+        ? getKnownMaterialCodes(matType)
+        : (AppState.cableCatalog || []);
       const currentFilter = filterSelect ? filterSelect.value : 'ALL';
       if (filterSelect) {
-        filterSelect.innerHTML = '<option value="ALL">-- Tất Cả Các Loại Cáp --</option>';
-        AppState.cableCatalog.forEach(c => {
+        filterSelect.innerHTML = `<option value="ALL">${isFanout ? '-- Tất Cả Mã Fanout --' : '-- Tất Cả Các Loại Cáp --'}</option>`;
+        matItems.forEach(c => {
           const opt = document.createElement('option');
           opt.value = c.code;
-          opt.textContent = `${c.code} (${c.name})`;
+          opt.textContent = c.name ? `${c.code} (${c.name})` : c.code;
           filterSelect.appendChild(opt);
         });
-        filterSelect.value = currentFilter;
+        if (Array.from(filterSelect.options).some(o => o.value === currentFilter)) {
+          filterSelect.value = currentFilter;
+        } else {
+          filterSelect.value = 'ALL';
+        }
+      }
+      const stockMatDatalist = document.getElementById('stockMaterialCodeDatalist');
+      if (stockMatDatalist) {
+        stockMatDatalist.innerHTML = '';
+        matItems.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.code;
+          stockMatDatalist.appendChild(opt);
+        });
       }
       const cableCodeDatalist = document.getElementById('cableCodeOnlyDatalist');
       if (cableCodeDatalist) {
@@ -2207,7 +2225,7 @@
       if (stockSelect && stockSelect.tagName === 'SELECT') {
         const prevStock = stockSelect.value;
         stockSelect.innerHTML = '';
-        AppState.cableCatalog.forEach(c => {
+        matItems.forEach(c => {
           const opt = document.createElement('option');
           opt.value = c.code;
           opt.textContent = c.code;
@@ -2219,10 +2237,10 @@
       }
       ['bomSelectCable', 'bomManualCable'].forEach(selId => {
         const el = document.getElementById(selId);
-        if (!el) return;
+        if (!el || el.tagName !== 'SELECT') return;
         const prev = el.value;
         el.innerHTML = '';
-        AppState.cableCatalog.forEach(c => {
+        matItems.forEach(c => {
           const opt = document.createElement('option');
           opt.value = c.code;
           opt.textContent = c.code;
@@ -4736,12 +4754,21 @@
 
     function updateKPIs() {
       const selectedFilter = document.getElementById('filterStockCableType')?.value || 'ALL';
-      let stockList = Array.isArray(AppState.stock) ? AppState.stock : [];
-      let bomList = Array.isArray(AppState.stockWoBomList) ? AppState.stockWoBomList : [];
+      const matType = typeof getCurrentStockMaterial === 'function' ? getCurrentStockMaterial() : 'cable';
+      const isFanout = matType === 'fanout';
+      const itemTypeOf = (x) => (typeof getStockItemType === 'function' ? getStockItemType(x) : (x && x.materialType === 'fanout' ? 'fanout' : 'cable'));
+      const fullStock = Array.isArray(AppState.stock) ? AppState.stock : [];
+      const fullBom = Array.isArray(AppState.stockWoBomList) ? AppState.stockWoBomList : [];
+      let stockList = fullStock.filter(s => itemTypeOf(s) === matType);
+      let bomList = fullBom.filter(b => itemTypeOf(b) === matType);
       if (selectedFilter !== 'ALL') {
         stockList = stockList.filter(s => s.cableCode === selectedFilter);
         bomList = bomList.filter(b => b.cableCode === selectedFilter);
       }
+      const badgeCable = document.getElementById('badgeMatCableCount');
+      if (badgeCable) badgeCable.textContent = fullStock.filter(s => itemTypeOf(s) === 'cable').length;
+      const badgeFanout = document.getElementById('badgeMatFanoutCount');
+      if (badgeFanout) badgeFanout.textContent = fullStock.filter(s => itemTypeOf(s) === 'fanout').length;
       const totalRec = Math.round(stockList.reduce((sum, s) => sum + Number(s.totalMeters || 0), 0) * 10) / 10;
       const totalBom = Math.round(bomList.reduce((sum, b) => sum + Number(b.meters || 0), 0) * 10) / 10;
       const balance = Math.round((totalRec - totalBom) * 10) / 10;
@@ -4752,7 +4779,7 @@
       const elRec = document.getElementById('kpiTotalReceived');
       if (elRec) elRec.innerHTML = `${totalRec.toLocaleString()} <span class="text-sm font-normal text-slate-500">m</span>`;
       const elRecSub = document.getElementById('kpiTotalReceivedSub');
-      if (elRecSub) elRecSub.textContent = `${stockList.length} đợt nhận cáp`;
+      if (elRecSub) elRecSub.textContent = `${stockList.length} đợt nhận ${isFanout ? 'Fanout' : 'cáp'}`;
 
       const elBom = document.getElementById('kpiTotalBomDemand');
       if (elBom) elBom.innerHTML = `${totalBom.toLocaleString()} <span class="text-sm font-normal text-slate-500">m</span>`;
