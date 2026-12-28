@@ -1957,6 +1957,121 @@
       descEl.title = text;
     }
 
+    function rotateDataUrl90(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Không xoay được ảnh'));
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalHeight || img.height;
+          canvas.height = img.naturalWidth || img.width;
+          const ctx = canvas.getContext('2d');
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate(Math.PI / 2);
+          ctx.drawImage(img, -(img.naturalWidth || img.width) / 2, -(img.naturalHeight || img.height) / 2);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    async function callAiOcrOnce(dataUrl, prompt, catalogCodes, proxyUrl, geminiKey) {
+      const mimeMatch = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+      if (!mimeMatch) throw new Error('Định dạng ảnh không hợp lệ');
+      const imageMimeType = mimeMatch[1];
+      const imageBase64 = mimeMatch[2];
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 22000);
+      let rawReply = '';
+      try {
+        if (proxyUrl) {
+          const headers = { 'Content-Type': 'application/json' };
+          const token = (AppState.settings?.gptProxyToken || '').trim();
+          if (token) headers['x-proxy-token'] = token;
+          const resp = await fetch(proxyUrl, {
+            method: 'POST',
+            headers,
+            signal: controller.signal,
+            body: JSON.stringify({
+              prompt,
+              model: AppState.settings?.gptModel || 'gemini-3.8-flash',
+              imageBase64,
+              imageMimeType
+            })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data?.error || `Proxy HTTP ${resp.status}`);
+          rawReply = String(data?.reply || '').trim();
+        } else {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
+          const resp = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{
+                role: 'user',
+                parts: [
+                  { text: prompt },
+                  { inlineData: { mimeType: imageMimeType, data: imageBase64 } }
+                ]
+              }],
+              generationConfig: { temperature: 0.1, maxOutputTokens: 256 }
+            })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data?.error?.message || `Gemini HTTP ${resp.status}`);
+          rawReply = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || '';
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+
+      console.log('[AI OCR rawReply]', rawReply);
+      let parsed = null;
+      const jsonMatch = rawReply.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        try { parsed = JSON.parse(jsonMatch[0]); } catch (e) { parsed = null; }
+      }
+      if (!parsed) {
+        parsed = { cableCode: null, meters: null };
+        const lowerReply = rawReply.toLowerCase();
+        if (catalogCodes.length) {
+          const matchedCode = catalogCodes.find(c => lowerReply.includes(String(c).toLowerCase()));
+          if (matchedCode) parsed.cableCode = matchedCode;
+        }
+        if (!parsed.cableCode) {
+          const codeMatch = rawReply.match(/\b(?:33|941|942|943|957|964)-[A-Za-z0-9]+-[A-Za-z0-9-]+/);
+          if (codeMatch) parsed.cableCode = codeMatch[0];
+        }
+        const mMatch = rawReply.match(/(\d[\d,\.]*)\s*(km|mt|meters?|mét|m|ft|feet)\b/i);
+        if (mMatch) {
+          let num = Number(mMatch[1].replace(/,/g, ''));
+          const unit = mMatch[2].toLowerCase();
+          if (Number.isFinite(num) && num > 0) {
+            if (unit === 'km') num *= 1000;
+            else if (unit === 'ft' || unit === 'feet') num = Math.round(num * 0.3048 * 10) / 10;
+            parsed.meters = num;
+          }
+        }
+      }
+
+      let detectedCode = typeof parsed.cableCode === 'string' ? parsed.cableCode.trim() : '';
+      if (detectedCode && /^(null|none|n\/a|-)$/i.test(detectedCode)) detectedCode = '';
+      if (detectedCode && catalogCodes.length) {
+        const exact = catalogCodes.find(c => c.toLowerCase() === detectedCode.toLowerCase());
+        if (exact) detectedCode = exact;
+      }
+      let detectedMeters = Number(parsed.meters);
+      if (!Number.isFinite(detectedMeters) && typeof parsed.meters === 'string') {
+        const mNum = parsed.meters.replace(/,/g, '').match(/[\d.]+/);
+        if (mNum) detectedMeters = Number(mNum[0]);
+      }
+      const validMeters = Number.isFinite(detectedMeters) && detectedMeters > 0 ? Math.round(detectedMeters * 10) / 10 : null;
+      return { detectedCode, validMeters };
+    }
+
     async function scanStockPhotoWithAI(target = 'quick', isAuto = false) {
       const isModal = target === 'modal';
       const dataUrl = isModal ? _modalStockPhotoDataUrl : _quickReceivePhotoDataUrl;
@@ -1979,106 +2094,31 @@
       if (metaEl) metaEl.textContent = '✨ AI đang đọc tem...';
 
       try {
-        const mimeMatch = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-        if (!mimeMatch) throw new Error('Định dạng ảnh không hợp lệ');
-        const imageMimeType = mimeMatch[1];
-        const imageBase64 = mimeMatch[2];
-
         const catalogCodes = (AppState.cableCatalog || []).map(c => c.code).filter(Boolean).slice(0, 150);
         const prompt = [
-          'Bạn là trợ lý OCR đọc tem cuộn cáp / phiếu giao nhận cáp quang trong xưởng sản xuất.',
-          'Hãy đọc kỹ mọi chữ và số trên tem/nhãn trong ảnh và trích xuất 2 thông tin (KHÔNG ĐOÁN BỪA nếu quá mờ):',
-          '1) cableCode: Mã cáp (thường nằm cạnh nhãn Part/Item/Code/P/N/Cable, dạng như 33-xxxx-xxx-xx hoặc 941-xxxx-x-xx; ưu tiên khớp với danh sách mã cáp chuẩn bên dưới nếu thấy mã tương ứng). Nếu hoàn toàn không thấy -> null.',
-          '2) meters: Tổng chiều dài cáp tính bằng MÉT (số dương, bỏ dấu phẩy ngăn cách nghìn). Thường nằm cạnh Length / Qty / Metres / M / MT / FT. Nếu đơn vị là FT / FEET thì nhân 0.3048 (làm tròn 1 chữ số thập phân); nếu KM thì nhân 1000. Nếu không thấy -> null.',
-          'Danh sách mã cáp chuẩn của xưởng: ' + (catalogCodes.length ? catalogCodes.join(', ') : '(chưa có)'),
-          'CHỈ trả về đúng 1 JSON hợp lệ (không giải thích): {"cableCode": string|null, "meters": number|null}'
+          'Read this optical cable drum label (the text may be rotated 90/180/270 degrees). Extract EXACTLY 2 fields (do NOT guess if unreadable):',
+          '1) cableCode: The cable part code usually next to "(PN)", "PN", "Part No", "Item", or "Code" (e.g., 33-2130-288-46, 33-2126-16, 941-1048-1-45). Prefer an exact match from the workshop catalog below if present. Return null if not visible.',
+          '2) meters: The length of THIS SINGLE DRUM in meters (positive number, no commas). Prefer the line labeled "Length" (e.g., "Length 2230 m") and IGNORE "total length" of the whole order if both appear. If unit is FT/FEET multiply by 0.3048 (round to 1 decimal); if KM multiply by 1000. Return null if not visible.',
+          'Workshop cable codes: ' + (catalogCodes.length ? catalogCodes.join(', ') : '(none)'),
+          'Reply with ONLY a single valid JSON object: {"cableCode": string|null, "meters": number|null}'
         ].join('\n');
 
-        let rawReply = '';
-        if (proxyUrl) {
-          const headers = { 'Content-Type': 'application/json' };
-          const token = (AppState.settings?.gptProxyToken || '').trim();
-          if (token) headers['x-proxy-token'] = token;
-          const resp = await fetch(proxyUrl, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-              prompt,
-              model: AppState.settings?.gptModel || 'gemini-3.8-flash',
-              imageBase64,
-              imageMimeType
-            })
-          });
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok) throw new Error(data?.error || `Proxy HTTP ${resp.status}`);
-          rawReply = String(data?.reply || '').trim();
-        } else {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
-          const resp = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{
-                role: 'user',
-                parts: [
-                  { text: prompt },
-                  { inlineData: { mimeType: imageMimeType, data: imageBase64 } }
-                ]
-              }],
-              generationConfig: { temperature: 0.1, maxOutputTokens: 256 }
-            })
-          });
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok) throw new Error(data?.error?.message || `Gemini HTTP ${resp.status}`);
-          rawReply = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || '';
-        }
+        let { detectedCode, validMeters } = await callAiOcrOnce(dataUrl, prompt, catalogCodes, proxyUrl, geminiKey);
 
-        console.log('[AI OCR rawReply]', rawReply);
-        let parsed = null;
-        const jsonMatch = rawReply.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
+        // Nếu lần 1 không đọc ra (thường do tem bị chụp xoay dọc 90°), tự xoay ảnh 90° rồi đọc lại 1 lần
+        if (!detectedCode && !validMeters) {
+          if (metaEl) metaEl.textContent = '✨ Đang xoay ảnh 90° đọc lại...';
           try {
-            parsed = JSON.parse(jsonMatch[0]);
-          } catch (e) {
-            parsed = null;
-          }
-        }
-        // Fallback: nếu model trả về dạng chữ tự do thay vì JSON, tự bóc mã cáp + số mét
-        if (!parsed) {
-          parsed = { cableCode: null, meters: null };
-          const lowerReply = rawReply.toLowerCase();
-          if (catalogCodes.length) {
-            const matchedCode = catalogCodes.find(c => lowerReply.includes(String(c).toLowerCase()));
-            if (matchedCode) parsed.cableCode = matchedCode;
-          }
-          if (!parsed.cableCode) {
-            const codeMatch = rawReply.match(/\b(?:33|941|942|943|957|964)-[A-Za-z0-9]+-[A-Za-z0-9-]+/);
-            if (codeMatch) parsed.cableCode = codeMatch[0];
-          }
-          const mMatch = rawReply.match(/(\d[\d,\.]*)\s*(km|mt|meters?|mét|m|ft|feet)\b/i);
-          if (mMatch) {
-            let num = Number(mMatch[1].replace(/,/g, ''));
-            const unit = mMatch[2].toLowerCase();
-            if (Number.isFinite(num) && num > 0) {
-              if (unit === 'km') num *= 1000;
-              else if (unit === 'ft' || unit === 'feet') num = Math.round(num * 0.3048 * 10) / 10;
-              parsed.meters = num;
+            const rotatedUrl = await rotateDataUrl90(dataUrl);
+            const retryRes = await callAiOcrOnce(rotatedUrl, prompt, catalogCodes, proxyUrl, geminiKey);
+            if (retryRes.detectedCode || retryRes.validMeters) {
+              detectedCode = retryRes.detectedCode;
+              validMeters = retryRes.validMeters;
             }
+          } catch (rotErr) {
+            console.warn('Lỗi xoay ảnh đọc lại:', rotErr);
           }
         }
-
-        let detectedCode = typeof parsed.cableCode === 'string' ? parsed.cableCode.trim() : '';
-        if (detectedCode && /^(null|none|n\/a|-)$/i.test(detectedCode)) detectedCode = '';
-        if (detectedCode && catalogCodes.length) {
-          const exact = catalogCodes.find(c => c.toLowerCase() === detectedCode.toLowerCase());
-          if (exact) detectedCode = exact;
-        }
-        let detectedMeters = Number(parsed.meters);
-        if (!Number.isFinite(detectedMeters) && typeof parsed.meters === 'string') {
-          const mNum = parsed.meters.replace(/,/g, '').match(/[\d.]+/);
-          if (mNum) detectedMeters = Number(mNum[0]);
-        }
-        const validMeters = Number.isFinite(detectedMeters) && detectedMeters > 0 ? Math.round(detectedMeters * 10) / 10 : null;
 
         const cableInputId = isModal ? 'inputStockCableCodeSelect' : 'quickReceiveCable';
         const descElId = isModal ? 'modalStockCableDesc' : 'quickReceiveCableDesc';
@@ -2111,7 +2151,7 @@
         }
       } catch (err) {
         console.warn('Lỗi AI đọc tem ảnh nhận cáp:', err);
-        const shortErr = String(err?.message || '').slice(0, 60);
+        const shortErr = err?.name === 'AbortError' ? 'Quá thời gian chờ (22s)' : String(err?.message || '').slice(0, 60);
         if (metaEl) metaEl.textContent = shortErr ? `Lỗi đọc tem: ${shortErr}` : 'Không đọc được tem — nhập tay nhé';
         showToast(`Chưa đọc được ảnh (${shortErr || 'lỗi kết nối'}). Bạn nhập tay bình thường nhé.`, 'ℹ️');
       } finally {
