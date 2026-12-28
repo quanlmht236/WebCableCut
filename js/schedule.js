@@ -2195,20 +2195,29 @@
         });
         filterSelect.value = currentFilter;
       }
-      if (stockSelect) {
+      const cableCodeDatalist = document.getElementById('cableCodeOnlyDatalist');
+      if (cableCodeDatalist) {
+        cableCodeDatalist.innerHTML = '';
+        AppState.cableCatalog.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.code;
+          cableCodeDatalist.appendChild(opt);
+        });
+      }
+      if (stockSelect && stockSelect.tagName === 'SELECT') {
         const prevStock = stockSelect.value;
         stockSelect.innerHTML = '';
         AppState.cableCatalog.forEach(c => {
           const opt = document.createElement('option');
           opt.value = c.code;
-          opt.textContent = `${c.code} - ${c.name} (${c.fibers}F)`;
+          opt.textContent = c.code;
           stockSelect.appendChild(opt);
         });
         if (prevStock && Array.from(stockSelect.options).some(o => o.value === prevStock)) {
           stockSelect.value = prevStock;
         }
       }
-      ['quickReceiveCable', 'bomSelectCable', 'bomManualCable'].forEach(selId => {
+      ['bomSelectCable', 'bomManualCable'].forEach(selId => {
         const el = document.getElementById(selId);
         if (!el) return;
         const prev = el.value;
@@ -2216,7 +2225,7 @@
         AppState.cableCatalog.forEach(c => {
           const opt = document.createElement('option');
           opt.value = c.code;
-          opt.textContent = `${c.code}${c.name ? ' — ' + c.name : ''}`;
+          opt.textContent = c.code;
           el.appendChild(opt);
         });
         if (prev && Array.from(el.options).some(o => o.value === prev)) {
