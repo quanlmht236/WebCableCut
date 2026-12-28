@@ -665,16 +665,17 @@
             <div id="rosterBrushBar" class="flex flex-wrap items-center gap-1.5"></div>
           </div>
 
-          <!-- Gán nhanh cả Tổ + Copy/Xoay tuần -->
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <!-- Gán nhanh cả Tổ + chọn ngày cụ thể + Copy/Xoay tuần -->
+          <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <span class="text-[11px] font-bold text-slate-500">Gán nhanh cả tổ:</span>
               <select id="rosterQuickGroup" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-xs"></select>
-              <select id="rosterQuickShift" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-bold text-xs">
+              <select id="rosterQuickShift" onchange="onRosterQuickShiftChange()" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-bold text-xs">
                 <option value="C1">C1 · Ca 1 (06–14h)</option>
                 <option value="C2">C2 · Ca 2 (14–22h)</option>
                 <option value="C3">C3 · Ca 3 (22–06h)</option>
                 <option value="HC">HC · Hành chính</option>
+                <option value="KEEP_OT">⚡ Chỉ gắn/xóa OT (giữ nguyên ca)</option>
                 <option value="OT">OT · Tăng ca CN</option>
                 <option value="OFF">OFF · Nghỉ</option>
                 <option value="">🧹 Xóa trống</option>
@@ -685,11 +686,19 @@
                 <option value="4">⚡ +4h OT</option>
                 <option value="8">⚡ +8h OT (CN)</option>
               </select>
-              <label class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 cursor-pointer">
-                <input type="checkbox" id="rosterQuickIncludeSun" class="rounded cursor-pointer" />
-                <span>Cả CN</span>
-              </label>
-              <button type="button" onclick="assignGroupShiftForPeriod()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs cursor-pointer shadow-xs">
+              <!-- Chọn các thứ áp dụng (vd chỉ chọn 3 ngày T3, T5, T7 để gắn OT) -->
+              <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700" id="rosterDayPickerBar" title="Chọn những thứ muốn áp dụng">
+                <button type="button" data-dow="1" onclick="toggleRosterTargetDay(1)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T2</button>
+                <button type="button" data-dow="2" onclick="toggleRosterTargetDay(2)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T3</button>
+                <button type="button" data-dow="3" onclick="toggleRosterTargetDay(3)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T4</button>
+                <button type="button" data-dow="4" onclick="toggleRosterTargetDay(4)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T5</button>
+                <button type="button" data-dow="5" onclick="toggleRosterTargetDay(5)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T6</button>
+                <button type="button" data-dow="6" onclick="toggleRosterTargetDay(6)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all bg-blue-600 text-white">T7</button>
+                <button type="button" data-dow="0" onclick="toggleRosterTargetDay(0)" class="roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all text-rose-500 hover:bg-rose-50">CN</button>
+              </div>
+              <button type="button" onclick="selectRosterTargetDaysPreset('t2t7')" class="px-2 py-1 rounded-lg text-[10px] font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" title="Chọn T2–T7">T2–T7</button>
+              <button type="button" onclick="selectRosterTargetDaysPreset('none')" class="px-2 py-1 rounded-lg text-[10px] font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" title="Bỏ chọn hết để tự tick 2-3 ngày">Bỏ chọn</button>
+              <button type="button" onclick="assignGroupShiftForPeriod()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold rounded-xl text-xs cursor-pointer shadow-xs transition-all">
                 ⚡ Áp Dụng Tổ
               </button>
             </div>
@@ -2844,7 +2853,7 @@
   <script src="js/sync-sheets.js?v=20261228_1"></script>
   <script src="js/stock-bom.js?v=20261228_11"></script>
   <script src="js/schedule.js?v=20261228_2"></script>
-  <script src="js/roster.js?v=20261228_2"></script>
+  <script src="js/roster.js?v=20261228_3"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
   <script src="js/app.js?v=20261228_5"></script>
 </body>
