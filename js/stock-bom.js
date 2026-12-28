@@ -22,14 +22,14 @@
       document.getElementById('inputStockNote').value = s.note || '';
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(s);
       openModal('modalAddStock');
-      if (s.hasPhoto && typeof loadStockPhoto === 'function') {
-        const dataUrl = await loadStockPhoto(s.id);
+      if (s.hasPhoto || s.photoUrl) {
+        const dataUrl = s.photoUrl || (typeof loadStockPhoto === 'function' ? await loadStockPhoto(s.id) : null);
         if (dataUrl && document.getElementById('editStockId')?.value === s.id) {
           const box = document.getElementById('modalStockPhotoPreviewBox');
           const img = document.getElementById('modalStockPhotoPreview');
           const meta = document.getElementById('modalStockPhotoMeta');
           if (img) img.src = dataUrl;
-          if (meta) meta.textContent = 'Ảnh đã lưu';
+          if (meta) meta.textContent = s.photoUrl ? 'Ảnh Cloudinary' : 'Ảnh đã lưu';
           if (box) box.classList.remove('hidden');
         }
       }
@@ -69,24 +69,40 @@
       if (id) {
         const idx = AppState.stock.findIndex(s => s.id === id);
         if (idx >= 0) {
-          let hasPhoto = Boolean(AppState.stock[idx].hasPhoto);
+          let hasPhoto = Boolean(AppState.stock[idx].hasPhoto || AppState.stock[idx].photoUrl);
+          let photoUrl = AppState.stock[idx].photoUrl || '';
+          let photoPublicId = AppState.stock[idx].photoPublicId || '';
           if (_modalStockPhotoRemoved) {
             hasPhoto = false;
+            photoUrl = '';
+            photoPublicId = '';
             if (typeof deleteStockPhoto === 'function') await deleteStockPhoto(id);
           } else if (_modalStockPhotoDataUrl) {
             hasPhoto = true;
-            if (typeof saveStockPhoto === 'function') await saveStockPhoto(id, _modalStockPhotoDataUrl);
+            if (typeof saveStockPhoto === 'function') {
+              const res = await saveStockPhoto(id, _modalStockPhotoDataUrl, { date, cableCode: code, lotId: lot });
+              if (res?.photoUrl) {
+                photoUrl = res.photoUrl;
+                photoPublicId = res.photoPublicId || '';
+              }
+            }
           }
-          AppState.stock[idx] = { ...AppState.stock[idx], lotId: lot, cableCode: code, totalMeters: meters, date, note, hasPhoto };
+          AppState.stock[idx] = { ...AppState.stock[idx], lotId: lot, cableCode: code, totalMeters: meters, date, note, hasPhoto, photoUrl, photoPublicId };
           showToast(`Đã cập nhật lô ${lot}`, '✓');
         }
       } else {
         targetId = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
         const hasPhoto = Boolean(_modalStockPhotoDataUrl);
+        let photoUrl = '';
+        let photoPublicId = '';
         if (hasPhoto && typeof saveStockPhoto === 'function') {
-          await saveStockPhoto(targetId, _modalStockPhotoDataUrl);
+          const res = await saveStockPhoto(targetId, _modalStockPhotoDataUrl, { date, cableCode: code, lotId: lot });
+          if (res?.photoUrl) {
+            photoUrl = res.photoUrl;
+            photoPublicId = res.photoPublicId || '';
+          }
         }
-        AppState.stock.push({ id: targetId, lotId: lot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, note, hasPhoto });
+        AppState.stock.push({ id: targetId, lotId: lot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, note, hasPhoto, photoUrl, photoPublicId });
         showToast(`Đã nhập lô ${lot} (${meters.toLocaleString()}m)`, '✓');
       }
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(null);
@@ -1012,8 +1028,14 @@
 
       const newId = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
       const hasPhoto = Boolean(_quickReceivePhotoDataUrl);
+      let photoUrl = '';
+      let photoPublicId = '';
       if (hasPhoto) {
-        await saveStockPhoto(newId, _quickReceivePhotoDataUrl);
+        const res = await saveStockPhoto(newId, _quickReceivePhotoDataUrl, { date, cableCode: code, lotId: lot });
+        if (res?.photoUrl) {
+          photoUrl = res.photoUrl;
+          photoPublicId = res.photoPublicId || '';
+        }
       }
 
       if (!Array.isArray(AppState.stock)) AppState.stock = [];
@@ -1025,7 +1047,9 @@
         allocatedMeters: 0,
         date,
         note: note || 'Nhận cáp hằng ngày',
-        hasPhoto
+        hasPhoto,
+        photoUrl,
+        photoPublicId
       });
 
       const metersEl = document.getElementById('quickReceiveMeters');
@@ -1037,7 +1061,7 @@
       clearQuickReceivePhoto();
 
       saveState();
-      showToast(`Đã ghi nhận +${meters.toLocaleString()}m cáp ${code}${hasPhoto ? ' (kèm ảnh 📷)' : ''}`, '🚚');
+      showToast(`Đã ghi nhận +${meters.toLocaleString()}m cáp ${code}${photoUrl ? ' (đã lên Cloudinary ☁️)' : (hasPhoto ? ' (kèm ảnh 📷)' : '')}`, '🚚');
     }
 
     let _woBomInputMode = 'select';
@@ -1392,7 +1416,9 @@
               ${item.note ? `<div class="text-[11px] text-slate-400 truncate mt-0.5" title="${escapeHtml(item.note)}">${escapeHtml(item.note)}</div>` : ''}
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              ${item.hasPhoto ? `<button type="button" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors" title="Xem ảnh nhận cáp">📷 Ảnh</button>` : ''}
+              ${(item.hasPhoto || item.photoUrl) ? (item.photoUrl
+                ? `<button type="button" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="inline-flex items-center gap-1 pr-2 pl-0.5 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors" title="Xem ảnh nhận cáp (Cloudinary)"><img src="${escapeHtml(getCloudinaryThumbUrl(item.photoUrl))}" alt="" class="w-5 h-5 rounded object-cover" loading="lazy" /><span>Ảnh</span></button>`
+                : `<button type="button" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors" title="Xem ảnh nhận cáp">📷 Ảnh</button>`) : ''}
               <span class="font-mono font-extrabold text-emerald-600 dark:text-emerald-400">+${Number(item.totalMeters || 0).toLocaleString()} m</span>
               <button type="button" onclick="editStock('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa đợt nhận / thêm ảnh">✏️</button>
               <button type="button" onclick="deleteStock('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa đợt nhận">🗑️</button>
@@ -1560,10 +1586,80 @@
       });
     }
 
-    async function saveStockPhoto(stockId, dataUrl) {
-      if (!stockId || !dataUrl) return;
+    function buildUniqueStockPhotoId(meta = {}) {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const dateStr = (meta.date ? String(meta.date).replace(/[^0-9]/g, '') : `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`).slice(0, 8);
+      const timeStr = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const clean = (s) => String(s || '').trim().replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
+      const cable = clean(meta.cableCode) || 'cap';
+      const lot = clean(meta.lotId) || 'lot';
+      const rand = Math.random().toString(36).slice(2, 6);
+      return `nhan-cap_${dateStr}_${timeStr}_${cable}_${lot}_${rand}`;
+    }
+
+    function getCloudinaryThumbUrl(url) {
+      if (!url || typeof url !== 'string') return '';
+      if (url.includes('/image/upload/')) {
+        return url.replace('/image/upload/', '/image/upload/f_auto,q_auto,w_80,h_80,c_fill/');
+      }
+      return url;
+    }
+
+    function dataUrlToBlob(dataUrl) {
+      const parts = dataUrl.split(',');
+      const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+      const bin = atob(parts[1]);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    }
+
+    async function uploadStockPhotoToCloudinary(dataUrl, meta = {}) {
+      const cloudName = (AppState.settings?.cloudinaryCloudName || '').trim();
+      const uploadPreset = (AppState.settings?.cloudinaryUploadPreset || '').trim();
+      if (!cloudName || !uploadPreset) return null;
+
+      const folder = (AppState.settings?.cloudinaryFolder || 'web-cat-cap/nhan-cap').trim();
+      const uniqueId = buildUniqueStockPhotoId(meta);
+      const blob = dataUrlToBlob(dataUrl);
+
+      const formData = new FormData();
+      // Đặt tên file mới duy nhất (tránh trùng image.jpg trên iPhone Safari)
+      formData.append('file', blob, `${uniqueId}.jpg`);
+      formData.append('upload_preset', uploadPreset);
+      formData.append('public_id', uniqueId);
+      if (folder) formData.append('folder', folder);
+
+      const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`;
+      const resp = await fetch(endpoint, { method: 'POST', body: formData });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok || !json.secure_url) {
+        throw new Error(json?.error?.message || `Cloudinary HTTP ${resp.status}`);
+      }
+      return { photoUrl: json.secure_url, photoPublicId: json.public_id || uniqueId };
+    }
+
+    async function saveStockPhoto(stockId, dataUrl, meta = {}) {
+      if (!stockId || !dataUrl) return null;
       window._stockPhotoCache[stockId] = dataUrl;
       await idbSetPhoto(stockId, dataUrl);
+
+      // Ưu tiên upload lên Cloudinary nếu đã cấu hình Cloud Name & Upload Preset
+      const hasCloudinary = Boolean((AppState.settings?.cloudinaryCloudName || '').trim() && (AppState.settings?.cloudinaryUploadPreset || '').trim());
+      if (hasCloudinary) {
+        try {
+          const uploaded = await uploadStockPhotoToCloudinary(dataUrl, meta);
+          if (uploaded?.photoUrl) {
+            window._stockPhotoCache[stockId] = uploaded.photoUrl;
+            return uploaded;
+          }
+        } catch (err) {
+          console.warn('Upload Cloudinary thất bại, chuyển sang lưu dự phòng Firestore/IndexedDB:', err);
+          showToast(`Cloudinary lỗi (${err.message}), đã lưu ảnh dự phòng trên Firestore.`, '⚠️');
+        }
+      }
+
       if (typeof firestoreDb !== 'undefined' && firestoreDb) {
         try {
           await firestoreDb.collection('cutting_workshop').doc('stock_photos').collection('items').doc(stockId).set({
@@ -1574,10 +1670,13 @@
           console.warn('Lỗi đồng bộ ảnh nhận cáp lên Firestore:', err);
         }
       }
+      return null;
     }
 
     async function loadStockPhoto(stockId) {
       if (!stockId) return null;
+      const item = (AppState.stock || []).find(s => s.id === stockId);
+      if (item?.photoUrl) return item.photoUrl;
       if (window._stockPhotoCache[stockId]) return window._stockPhotoCache[stockId];
       const local = await idbGetPhoto(stockId);
       if (local) {
@@ -1701,8 +1800,13 @@
         if (imgEl) { imgEl.src = dataUrl; imgEl.classList.remove('hidden'); }
         if (loadingEl) loadingEl.classList.add('hidden');
         if (dlEl) {
+          const cleanPart = (s) => String(s || '').trim().replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+          const dateCompact = (item?.date || getLocalTodayISO()).replace(/[^0-9]/g, '');
+          const fileName = `${dateCompact}_${cleanPart(item?.lotId) || 'nhan-cap'}_${cleanPart(item?.cableCode) || 'cap'}.jpg`;
           dlEl.href = dataUrl;
-          dlEl.download = `${(item?.lotId || 'anh-nhan-cap').replace(/[^a-zA-Z0-9_-]/g, '_')}.jpg`;
+          dlEl.target = dataUrl.startsWith('http') ? '_blank' : '_self';
+          dlEl.rel = 'noopener noreferrer';
+          dlEl.download = fileName;
           dlEl.classList.remove('hidden');
         }
       } else if (loadingEl) {

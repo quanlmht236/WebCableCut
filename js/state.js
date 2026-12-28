@@ -37,6 +37,9 @@
         gptProxyUrl: '',
         gptModel: 'gemini-3.5-flash-lite',
         gptProxyToken: '',
+        cloudinaryCloudName: '',
+        cloudinaryUploadPreset: '',
+        cloudinaryFolder: 'web-cat-cap/nhan-cap',
         pinEnabled: false,
         pinValue: '123456',
         autoSyncEnabled: false,
@@ -536,7 +539,10 @@ function loadState() {
       autoBackupIntervalHours: 'number',
       aiEngine: 'string',
       gptProxyUrl: 'string',
-      gptModel: 'string'
+      gptModel: 'string',
+      cloudinaryCloudName: 'string',
+      cloudinaryUploadPreset: 'string',
+      cloudinaryFolder: 'string'
     };
 
     function pickSharedSettings(settings) {

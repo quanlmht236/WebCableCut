@@ -732,6 +732,14 @@
         const autoBackupInterval = document.getElementById('selectAutoBackupInterval');
         if (autoBackupInterval) autoBackupInterval.value = String((AppState.settings && AppState.settings.autoBackupIntervalHours) || 12);
 
+        // Cloudinary settings
+        const cldName = document.getElementById('inputCloudinaryCloudName');
+        const cldPreset = document.getElementById('inputCloudinaryUploadPreset');
+        const cldFolder = document.getElementById('inputCloudinaryFolder');
+        if (cldName) cldName.value = AppState.settings?.cloudinaryCloudName || '';
+        if (cldPreset) cldPreset.value = AppState.settings?.cloudinaryUploadPreset || '';
+        if (cldFolder) cldFolder.value = AppState.settings?.cloudinaryFolder || 'web-cat-cap/nhan-cap';
+
         openModal('modalSettings');
       } catch (err) {
         console.error('Loi khi mo modal cai dat:', err);
@@ -788,12 +796,18 @@
         autoBackupIntervalHours: Number.parseFloat(document.getElementById('selectAutoBackupInterval')?.value || '12'),
         aiEngine: document.getElementById('selectSettingAiEngine')?.value || 'auto',
         gptProxyUrl: gptProxyUrlVal,
-        gptModel: document.getElementById('selectSettingGptModel')?.value || 'gemini-3.5-flash-lite'
+        gptModel: document.getElementById('selectSettingGptModel')?.value || 'gemini-3.5-flash-lite',
+        cloudinaryCloudName: (document.getElementById('inputCloudinaryCloudName')?.value || '').trim(),
+        cloudinaryUploadPreset: (document.getElementById('inputCloudinaryUploadPreset')?.value || '').trim(),
+        cloudinaryFolder: (document.getElementById('inputCloudinaryFolder')?.value || '').trim() || 'web-cat-cap/nhan-cap'
       };
 
       AppState.settings.aiEngine = editedSharedSettings.aiEngine;
       AppState.settings.gptProxyUrl = editedSharedSettings.gptProxyUrl;
       AppState.settings.gptModel = editedSharedSettings.gptModel;
+      AppState.settings.cloudinaryCloudName = editedSharedSettings.cloudinaryCloudName;
+      AppState.settings.cloudinaryUploadPreset = editedSharedSettings.cloudinaryUploadPreset;
+      AppState.settings.cloudinaryFolder = editedSharedSettings.cloudinaryFolder;
       AppState.settings.gptProxyToken = (document.getElementById('inputSettingGptProxyToken')?.value || '').trim();
       AppState.settings.geminiApiKey = (document.getElementById('inputSettingGeminiKey')?.value || '').trim();
       if (typeof updateAiEngineBadge === 'function') updateAiEngineBadge();
