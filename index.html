@@ -269,6 +269,22 @@
                 </button>
               </div>
             </div>
+            <!-- Đính kèm ảnh phiếu / cuộn cáp -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div class="flex items-center gap-2">
+                <label for="quickReceivePhoto" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer transition-colors">
+                  <span>📷</span>
+                  <span>Chụp / Chọn ảnh nhận cáp</span>
+                </label>
+                <input type="file" id="quickReceivePhoto" accept="image/*" onchange="onQuickReceivePhotoSelect(event)" class="hidden" />
+                <div id="quickReceivePhotoPreviewBox" class="hidden flex items-center gap-2">
+                  <img id="quickReceivePhotoPreview" src="" alt="Ảnh nhận cáp" class="w-9 h-9 rounded-lg object-cover border border-emerald-400 shadow-2xs" />
+                  <span id="quickReceivePhotoMeta" class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">Đã chọn ảnh</span>
+                  <button type="button" onclick="clearQuickReceivePhoto()" class="text-rose-500 hover:text-rose-700 text-xs font-bold px-1 cursor-pointer" title="Bỏ ảnh">&times;</button>
+                </div>
+              </div>
+              <span class="text-[10px] text-slate-400">Tự động nén ảnh nhẹ, đồng bộ mọi máy</span>
+            </div>
           </form>
 
           <!-- Danh sách nhận cáp nhóm theo ngày -->
@@ -1158,10 +1174,45 @@
           <label class="font-semibold text-slate-700 block mb-1">Ghi chú</label>
           <input type="text" id="inputStockNote" placeholder="Ghi chú về lô hàng..." class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500" />
         </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">Ảnh phiếu / cuộn cáp (tùy chọn)</label>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label for="inputStockPhoto" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer transition-colors">
+              <span>📷</span>
+              <span>Chụp / Chọn ảnh</span>
+            </label>
+            <input type="file" id="inputStockPhoto" accept="image/*" onchange="onModalStockPhotoSelect(event)" class="hidden" />
+            <div id="modalStockPhotoPreviewBox" class="hidden flex items-center gap-2">
+              <img id="modalStockPhotoPreview" src="" alt="Ảnh lô cáp" class="w-12 h-12 rounded-lg object-cover border border-emerald-400 shadow-xs" />
+              <span id="modalStockPhotoMeta" class="text-[11px] text-emerald-600 font-semibold">Đã có ảnh</span>
+              <button type="button" onclick="clearModalStockPhoto()" class="px-2 py-0.5 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 text-[11px] font-bold cursor-pointer">Xóa ảnh</button>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
         <button type="button" onclick="closeModal('modalAddStock')" class="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
         <button type="button" onclick="saveStockForm()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer">Lưu Lô Cáp</button>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL: XEM ẢNH NHẬN CÁP -->
+  <div id="modalStockPhotoViewer" onclick="if(event.target === this) closeModal('modalStockPhotoViewer')" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+        <div class="min-w-0">
+          <h3 id="photoViewerTitle" class="font-bold text-sm text-slate-800 truncate">Ảnh Nhận Cáp</h3>
+          <p id="photoViewerSub" class="text-[11px] text-slate-500 truncate"></p>
+        </div>
+        <button type="button" onclick="closeModal('modalStockPhotoViewer')" class="text-slate-400 hover:text-slate-600 text-xl font-bold px-2 cursor-pointer">&times;</button>
+      </div>
+      <div class="p-4 flex-1 overflow-auto flex items-center justify-center bg-slate-950/80 min-h-[260px]">
+        <div id="photoViewerLoading" class="text-xs text-slate-300 font-medium">⏳ Đang tải ảnh...</div>
+        <img id="photoViewerImg" src="" alt="Ảnh nhận cáp" class="hidden max-w-full max-h-[68vh] rounded-xl object-contain shadow-lg" />
+      </div>
+      <div class="flex items-center justify-between gap-2 px-5 py-3 border-t border-slate-100">
+        <a id="photoViewerDownload" href="#" download="anh-nhan-cap.jpg" class="hidden px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-colors">⬇️ Tải Ảnh Về</a>
+        <button type="button" onclick="closeModal('modalStockPhotoViewer')" class="ml-auto px-4 py-1.5 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Đóng</button>
       </div>
     </div>
   </div>
@@ -2550,7 +2601,7 @@
   <script src="js/auth.js?v=20261217_1"></script>
   <script src="js/google-sheets-api.js?v=20261201_1"></script>
   <script src="js/sync-sheets.js?v=20261207_4"></script>
-  <script src="js/stock-bom.js?v=20261228_1"></script>
+  <script src="js/stock-bom.js?v=20261228_2"></script>
   <script src="js/schedule.js?v=20261228_1"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
   <script src="js/app.js?v=20261228_1"></script>

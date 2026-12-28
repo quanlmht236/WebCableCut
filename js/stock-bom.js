@@ -6,11 +6,12 @@
       document.getElementById('modalStockTitle').textContent = 'Nhập Cuộn / Lô Cáp Mới';
       document.getElementById('inputStockLot').value = `DRUM-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
       document.getElementById('inputStockMeters').value = '';
-      document.getElementById('inputStockDate').value = new Date().toISOString().split('T')[0];
+      document.getElementById('inputStockDate').value = typeof getLocalTodayISO === 'function' ? getLocalTodayISO() : new Date().toISOString().split('T')[0];
       document.getElementById('inputStockNote').value = 'Nhập từ kho trung tâm';
+      if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(null);
       openModal('modalAddStock');
     }
-    function editStock(id) {
+    async function editStock(id) {
       const s = AppState.stock.find(item => item.id === id); if (!s) return;
       document.getElementById('editStockId').value = s.id;
       document.getElementById('modalStockTitle').textContent = `Điều Chỉnh Lô ${s.lotId}`;
@@ -19,7 +20,19 @@
       document.getElementById('inputStockMeters').value = s.totalMeters;
       document.getElementById('inputStockDate').value = s.date || '';
       document.getElementById('inputStockNote').value = s.note || '';
+      if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(s);
       openModal('modalAddStock');
+      if (s.hasPhoto && typeof loadStockPhoto === 'function') {
+        const dataUrl = await loadStockPhoto(s.id);
+        if (dataUrl && document.getElementById('editStockId')?.value === s.id) {
+          const box = document.getElementById('modalStockPhotoPreviewBox');
+          const img = document.getElementById('modalStockPhotoPreview');
+          const meta = document.getElementById('modalStockPhotoMeta');
+          if (img) img.src = dataUrl;
+          if (meta) meta.textContent = 'Ảnh đã lưu';
+          if (box) box.classList.remove('hidden');
+        }
+      }
     }
     async function deleteStock(id) {
       const s = AppState.stock.find(item => item.id === id);
@@ -39,11 +52,12 @@
       });
       if (!ok) return;
       AppState.stock = AppState.stock.filter(item => item.id !== id);
+      if (s.hasPhoto && typeof deleteStockPhoto === 'function') deleteStockPhoto(s.id);
       saveState();
       renderStock();
       showToast('Đã xóa lô cáp ' + s.lotId, '🗑️');
     }
-    function saveStockForm() {
+    async function saveStockForm() {
       const id = document.getElementById('editStockId').value;
       const lot = document.getElementById('inputStockLot').value.trim();
       const code = document.getElementById('inputStockCableCodeSelect').value;
@@ -51,13 +65,31 @@
       const date = document.getElementById('inputStockDate').value;
       const note = document.getElementById('inputStockNote').value.trim();
       if (!lot || !meters || meters <= 0) { alert('Vui lòng nhập mã lô và số mét hợp lệ!'); return; }
+      let targetId = id;
       if (id) {
         const idx = AppState.stock.findIndex(s => s.id === id);
-        if (idx >= 0) { AppState.stock[idx] = { ...AppState.stock[idx], lotId: lot, cableCode: code, totalMeters: meters, date, note }; showToast(`Đã cập nhật lô ${lot}`, '✓'); }
+        if (idx >= 0) {
+          let hasPhoto = Boolean(AppState.stock[idx].hasPhoto);
+          if (_modalStockPhotoRemoved) {
+            hasPhoto = false;
+            if (typeof deleteStockPhoto === 'function') await deleteStockPhoto(id);
+          } else if (_modalStockPhotoDataUrl) {
+            hasPhoto = true;
+            if (typeof saveStockPhoto === 'function') await saveStockPhoto(id, _modalStockPhotoDataUrl);
+          }
+          AppState.stock[idx] = { ...AppState.stock[idx], lotId: lot, cableCode: code, totalMeters: meters, date, note, hasPhoto };
+          showToast(`Đã cập nhật lô ${lot}`, '✓');
+        }
       } else {
-        AppState.stock.push({ id: 'st_' + Date.now(), lotId: lot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, note });
+        targetId = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+        const hasPhoto = Boolean(_modalStockPhotoDataUrl);
+        if (hasPhoto && typeof saveStockPhoto === 'function') {
+          await saveStockPhoto(targetId, _modalStockPhotoDataUrl);
+        }
+        AppState.stock.push({ id: targetId, lotId: lot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, note, hasPhoto });
         showToast(`Đã nhập lô ${lot} (${meters.toLocaleString()}m)`, '✓');
       }
+      if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(null);
       saveState(); closeModal('modalAddStock');
     }
     function openAddCableTypeModal() {
@@ -955,7 +987,7 @@
       renderStock();
     }
 
-    function quickAddDailyCableReceive(e) {
+    async function quickAddDailyCableReceive(e) {
       if (e && e.preventDefault) e.preventDefault();
       const date = document.getElementById('quickReceiveDate')?.value || getLocalTodayISO();
       const code = (document.getElementById('quickReceiveCable')?.value || '').trim();
@@ -978,15 +1010,22 @@
         lot = `NHAN-${ddmm}-${seq}`;
       }
 
+      const newId = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+      const hasPhoto = Boolean(_quickReceivePhotoDataUrl);
+      if (hasPhoto) {
+        await saveStockPhoto(newId, _quickReceivePhotoDataUrl);
+      }
+
       if (!Array.isArray(AppState.stock)) AppState.stock = [];
       AppState.stock.push({
-        id: 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        id: newId,
         lotId: lot,
         cableCode: code,
         totalMeters: Math.round(meters * 10) / 10,
         allocatedMeters: 0,
         date,
-        note: note || 'Nhận cáp hằng ngày'
+        note: note || 'Nhận cáp hằng ngày',
+        hasPhoto
       });
 
       const metersEl = document.getElementById('quickReceiveMeters');
@@ -995,9 +1034,10 @@
       if (metersEl) metersEl.value = '';
       if (lotEl) lotEl.value = '';
       if (noteEl) noteEl.value = '';
+      clearQuickReceivePhoto();
 
       saveState();
-      showToast(`Đã ghi nhận +${meters.toLocaleString()}m cáp ${code} (${formatStockDateVN(date)})`, '🚚');
+      showToast(`Đã ghi nhận +${meters.toLocaleString()}m cáp ${code}${hasPhoto ? ' (kèm ảnh 📷)' : ''}`, '🚚');
     }
 
     let _woBomInputMode = 'select';
@@ -1351,9 +1391,10 @@
               </div>
               ${item.note ? `<div class="text-[11px] text-slate-400 truncate mt-0.5" title="${escapeHtml(item.note)}">${escapeHtml(item.note)}</div>` : ''}
             </div>
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${item.hasPhoto ? `<button type="button" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors" title="Xem ảnh nhận cáp">📷 Ảnh</button>` : ''}
               <span class="font-mono font-extrabold text-emerald-600 dark:text-emerald-400">+${Number(item.totalMeters || 0).toLocaleString()} m</span>
-              <button type="button" onclick="editStock('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa đợt nhận">✏️</button>
+              <button type="button" onclick="editStock('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa đợt nhận / thêm ảnh">✏️</button>
               <button type="button" onclick="deleteStock('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa đợt nhận">🗑️</button>
             </div>
           </div>
@@ -1425,4 +1466,253 @@
     window.renderStockCompareTable = renderStockCompareTable;
     window.renderDailyReceiveList = renderDailyReceiveList;
     window.renderWoBomListTable = renderWoBomListTable;
+
+    // ==========================================
+    // LƯU & XEM ẢNH NHẬN CÁP (NÉN CANVAS + INDEXEDDB + FIRESTORE)
+    // ==========================================
+    window._stockPhotoCache = window._stockPhotoCache || {};
+    let _quickReceivePhotoDataUrl = null;
+    let _modalStockPhotoDataUrl = null;
+    let _modalStockPhotoRemoved = false;
+
+    function openStockPhotoDB() {
+      return new Promise((resolve, reject) => {
+        if (typeof indexedDB === 'undefined') { resolve(null); return; }
+        const req = indexedDB.open('WebCatCapStockPhotos', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      });
+    }
+
+    async function idbGetPhoto(id) {
+      try {
+        const db = await openStockPhotoDB();
+        if (!db) return null;
+        return await new Promise(resolve => {
+          const tx = db.transaction('photos', 'readonly');
+          const req = tx.objectStore('photos').get(id);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (e) { return null; }
+    }
+
+    async function idbSetPhoto(id, dataUrl) {
+      try {
+        const db = await openStockPhotoDB();
+        if (!db) return;
+        await new Promise(resolve => {
+          const tx = db.transaction('photos', 'readwrite');
+          tx.objectStore('photos').put(dataUrl, id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch (e) {}
+    }
+
+    async function idbDeletePhoto(id) {
+      try {
+        const db = await openStockPhotoDB();
+        if (!db) return;
+        await new Promise(resolve => {
+          const tx = db.transaction('photos', 'readwrite');
+          tx.objectStore('photos').delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch (e) {}
+    }
+
+    function compressStockPhotoFile(file, maxSide = 1000, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        if (!file || !file.type || !file.type.startsWith('image/')) {
+          reject(new Error('Vui lòng chọn tệp hình ảnh hợp lệ!'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Không đọc được tệp ảnh!'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Ảnh không hợp lệ!'));
+          img.onload = () => {
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (w > maxSide || h > maxSide) {
+              if (w >= h) { h = Math.round((h * maxSide) / w); w = maxSide; }
+              else { w = Math.round((w * maxSide) / h); h = maxSide; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            const sizeKb = Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));
+            resolve({ dataUrl, sizeKb });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function saveStockPhoto(stockId, dataUrl) {
+      if (!stockId || !dataUrl) return;
+      window._stockPhotoCache[stockId] = dataUrl;
+      await idbSetPhoto(stockId, dataUrl);
+      if (typeof firestoreDb !== 'undefined' && firestoreDb) {
+        try {
+          await firestoreDb.collection('cutting_workshop').doc('stock_photos').collection('items').doc(stockId).set({
+            dataUrl,
+            updatedAt: new Date().toISOString()
+          });
+        } catch (err) {
+          console.warn('Lỗi đồng bộ ảnh nhận cáp lên Firestore:', err);
+        }
+      }
+    }
+
+    async function loadStockPhoto(stockId) {
+      if (!stockId) return null;
+      if (window._stockPhotoCache[stockId]) return window._stockPhotoCache[stockId];
+      const local = await idbGetPhoto(stockId);
+      if (local) {
+        window._stockPhotoCache[stockId] = local;
+        return local;
+      }
+      if (typeof firestoreDb !== 'undefined' && firestoreDb) {
+        try {
+          const doc = await firestoreDb.collection('cutting_workshop').doc('stock_photos').collection('items').doc(stockId).get();
+          if (doc.exists && doc.data()?.dataUrl) {
+            const url = doc.data().dataUrl;
+            window._stockPhotoCache[stockId] = url;
+            await idbSetPhoto(stockId, url);
+            return url;
+          }
+        } catch (err) {
+          console.warn('Lỗi tải ảnh từ Firestore:', err);
+        }
+      }
+      return null;
+    }
+
+    async function deleteStockPhoto(stockId) {
+      if (!stockId) return;
+      delete window._stockPhotoCache[stockId];
+      await idbDeletePhoto(stockId);
+      if (typeof firestoreDb !== 'undefined' && firestoreDb) {
+        try {
+          await firestoreDb.collection('cutting_workshop').doc('stock_photos').collection('items').doc(stockId).delete();
+        } catch (err) {
+          console.warn('Lỗi xóa ảnh trên Firestore:', err);
+        }
+      }
+    }
+
+    async function onQuickReceivePhotoSelect(event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      try {
+        const { dataUrl, sizeKb } = await compressStockPhotoFile(file);
+        _quickReceivePhotoDataUrl = dataUrl;
+        const box = document.getElementById('quickReceivePhotoPreviewBox');
+        const img = document.getElementById('quickReceivePhotoPreview');
+        const meta = document.getElementById('quickReceivePhotoMeta');
+        if (img) img.src = dataUrl;
+        if (meta) meta.textContent = `Đã nén (${sizeKb} KB)`;
+        if (box) box.classList.remove('hidden');
+      } catch (err) {
+        alert(err.message || 'Không thể xử lý ảnh!');
+        clearQuickReceivePhoto();
+      }
+    }
+
+    function clearQuickReceivePhoto() {
+      _quickReceivePhotoDataUrl = null;
+      const input = document.getElementById('quickReceivePhoto');
+      const box = document.getElementById('quickReceivePhotoPreviewBox');
+      const img = document.getElementById('quickReceivePhotoPreview');
+      if (input) input.value = '';
+      if (img) img.src = '';
+      if (box) box.classList.add('hidden');
+    }
+
+    function resetModalStockPhotoState(stockItem) {
+      _modalStockPhotoDataUrl = null;
+      _modalStockPhotoRemoved = false;
+      const input = document.getElementById('inputStockPhoto');
+      const box = document.getElementById('modalStockPhotoPreviewBox');
+      const img = document.getElementById('modalStockPhotoPreview');
+      if (input) input.value = '';
+      if (img) img.src = '';
+      if (box) box.classList.add('hidden');
+    }
+
+    async function onModalStockPhotoSelect(event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      try {
+        const { dataUrl, sizeKb } = await compressStockPhotoFile(file);
+        _modalStockPhotoDataUrl = dataUrl;
+        _modalStockPhotoRemoved = false;
+        const box = document.getElementById('modalStockPhotoPreviewBox');
+        const img = document.getElementById('modalStockPhotoPreview');
+        const meta = document.getElementById('modalStockPhotoMeta');
+        if (img) img.src = dataUrl;
+        if (meta) meta.textContent = `Ảnh mới (${sizeKb} KB)`;
+        if (box) box.classList.remove('hidden');
+      } catch (err) {
+        alert(err.message || 'Không thể xử lý ảnh!');
+      }
+    }
+
+    function clearModalStockPhoto() {
+      _modalStockPhotoDataUrl = null;
+      _modalStockPhotoRemoved = true;
+      const input = document.getElementById('inputStockPhoto');
+      const box = document.getElementById('modalStockPhotoPreviewBox');
+      const img = document.getElementById('modalStockPhotoPreview');
+      if (input) input.value = '';
+      if (img) img.src = '';
+      if (box) box.classList.add('hidden');
+    }
+
+    async function openStockPhotoViewer(stockId) {
+      const item = (AppState.stock || []).find(s => s.id === stockId);
+      const titleEl = document.getElementById('photoViewerTitle');
+      const subEl = document.getElementById('photoViewerSub');
+      const loadingEl = document.getElementById('photoViewerLoading');
+      const imgEl = document.getElementById('photoViewerImg');
+      const dlEl = document.getElementById('photoViewerDownload');
+
+      if (titleEl) titleEl.textContent = item ? `Ảnh nhận cáp: ${item.lotId} (${item.cableCode})` : 'Ảnh Nhận Cáp';
+      if (subEl) subEl.textContent = item ? `${Number(item.totalMeters || 0).toLocaleString()} m • Ngày ${formatStockDateVN(item.date)}${item.note ? ' • ' + item.note : ''}` : '';
+      if (loadingEl) { loadingEl.textContent = '⏳ Đang tải ảnh...'; loadingEl.classList.remove('hidden'); }
+      if (imgEl) { imgEl.src = ''; imgEl.classList.add('hidden'); }
+      if (dlEl) dlEl.classList.add('hidden');
+
+      openModal('modalStockPhotoViewer');
+      const dataUrl = await loadStockPhoto(stockId);
+      if (dataUrl) {
+        if (imgEl) { imgEl.src = dataUrl; imgEl.classList.remove('hidden'); }
+        if (loadingEl) loadingEl.classList.add('hidden');
+        if (dlEl) {
+          dlEl.href = dataUrl;
+          dlEl.download = `${(item?.lotId || 'anh-nhan-cap').replace(/[^a-zA-Z0-9_-]/g, '_')}.jpg`;
+          dlEl.classList.remove('hidden');
+        }
+      } else if (loadingEl) {
+        loadingEl.textContent = '⚠️ Không tìm thấy ảnh (có thể chưa đồng bộ hoặc đã bị xóa).';
+      }
+    }
+
+    window.onQuickReceivePhotoSelect = onQuickReceivePhotoSelect;
+    window.clearQuickReceivePhoto = clearQuickReceivePhoto;
+    window.onModalStockPhotoSelect = onModalStockPhotoSelect;
+    window.clearModalStockPhoto = clearModalStockPhoto;
+    window.openStockPhotoViewer = openStockPhotoViewer;
 
