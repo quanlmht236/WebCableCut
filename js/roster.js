@@ -39,7 +39,8 @@
   let rosterWeekOffset = 0;    // 0 = tuần hiện tại
   let rosterMonthOffset = 0;   // 0 = tháng hiện tại
   let rosterActiveBrush = 'CYCLE'; // 'CYCLE' | 'C1' | 'C2' | 'C3' | 'HC' | 'OFF' | 'P' | 'OT_2' | 'OT_4' | 'OT_CUSTOM' | ''
-  let rosterTargetDays = new Set([1, 2, 3, 4, 5, 6]); // Mặc định T2–T7 (1..6), CN = 0
+  const DAY_MODE_CYCLE = ['NONE', 'NORMAL', 'OT2', 'OT4', 'OFF'];
+  let rosterTargetDays = new Map([[1, 'NORMAL'], [2, 'NORMAL'], [3, 'NORMAL'], [4, 'NORMAL'], [5, 'NORMAL'], [6, 'NORMAL']]); // Mặc định T2–T7 (1..6), CN = 0
   let _isPaintingRoster = false;
   let _paintDirty = false;
   let _paintVisited = new Set();
@@ -215,27 +216,72 @@
   function renderRosterTargetDaysBar() {
     const bar = document.getElementById('rosterDayPickerBar');
     if (!bar) return;
+    const dayLabels = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
     bar.querySelectorAll('.roster-dow-btn').forEach(btn => {
       const dow = Number(btn.getAttribute('data-dow'));
-      const active = rosterTargetDays.has(dow);
-      if (active) {
+      const mode = rosterTargetDays.get(dow) || 'NONE';
+      const dayLabel = dayLabels[dow] || '';
+      if (mode === 'NORMAL') {
+        btn.textContent = dayLabel;
         btn.className = `roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all shadow-2xs ${dow === 0 ? 'bg-rose-500 text-white' : 'bg-blue-600 text-white'}`;
+        btn.title = `${dayLabel}: Ca thường (bấm: +2h OT)`;
+      } else if (mode === 'OT2') {
+        btn.innerHTML = `${dayLabel}<span class="ml-0.5 text-[9px] opacity-95">+2</span>`;
+        btn.className = 'roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all shadow-2xs bg-amber-500 text-white';
+        btn.title = `${dayLabel}: +2h OT (bấm: +4h OT)`;
+      } else if (mode === 'OT4') {
+        btn.innerHTML = `${dayLabel}<span class="ml-0.5 text-[9px] opacity-95">+4</span>`;
+        btn.className = 'roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all shadow-2xs bg-orange-600 text-white';
+        btn.title = `${dayLabel}: +4h OT (bấm: OFF)`;
+      } else if (mode === 'OFF') {
+        btn.innerHTML = `${dayLabel}<span class="ml-0.5 text-[9px] opacity-90">OFF</span>`;
+        btn.className = 'roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all shadow-2xs bg-slate-600 text-white';
+        btn.title = `${dayLabel}: OFF (bấm: Bỏ chọn)`;
       } else {
+        btn.textContent = dayLabel;
         btn.className = `roster-dow-btn px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${dow === 0 ? 'text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/60'}`;
+        btn.title = `${dayLabel}: Bỏ chọn (bấm: Chọn ca)`;
       }
     });
   }
 
   function toggleRosterTargetDay(dow) {
-    if (rosterTargetDays.has(dow)) rosterTargetDays.delete(dow);
-    else rosterTargetDays.add(dow);
+    const cur = rosterTargetDays.get(dow) || 'NONE';
+    const next = DAY_MODE_CYCLE[(DAY_MODE_CYCLE.indexOf(cur) + 1) % DAY_MODE_CYCLE.length];
+    if (next === 'NONE') rosterTargetDays.delete(dow);
+    else rosterTargetDays.set(dow, next);
     renderRosterTargetDaysBar();
   }
 
   function selectRosterTargetDaysPreset(preset) {
-    if (preset === 'none') rosterTargetDays = new Set();
-    else rosterTargetDays = new Set([1, 2, 3, 4, 5, 6]);
+    if (preset === 'none') rosterTargetDays = new Map();
+    else rosterTargetDays = new Map([[1, 'NORMAL'], [2, 'NORMAL'], [3, 'NORMAL'], [4, 'NORMAL'], [5, 'NORMAL'], [6, 'NORMAL']]);
     renderRosterTargetDaysBar();
+  }
+
+  function computeCellForDayMode(dayMode, shift, defaultOtHours, currentRaw) {
+    if (dayMode === 'OFF') return 'OFF';
+    if (dayMode === 'OT2' || dayMode === 'OT4') {
+      const ot = dayMode === 'OT4' ? 4 : 2;
+      if (shift === 'KEEP_OT') {
+        const cur = parseRosterCell(currentRaw);
+        const base = (cur.shift && cur.shift !== 'OFF' && cur.shift !== 'P') ? cur.shift : 'OT';
+        return formatRosterCell(base, ot);
+      }
+      if (shift === '') return '';
+      if (shift === 'OFF' || shift === 'P') return shift;
+      return formatRosterCell(shift, ot);
+    }
+    // NORMAL
+    if (shift === 'KEEP_OT') {
+      const cur = parseRosterCell(currentRaw);
+      if (defaultOtHours > 0) {
+        const base = (cur.shift && cur.shift !== 'OFF' && cur.shift !== 'P') ? cur.shift : 'OT';
+        return formatRosterCell(base, defaultOtHours);
+      }
+      return cur.shift === 'OT' ? '' : cur.shift;
+    }
+    return shift ? formatRosterCell(shift, defaultOtHours) : (defaultOtHours > 0 ? `OT+${defaultOtHours}` : '');
   }
 
   function updateRosterKpisAndTotals() {
@@ -392,30 +438,33 @@
 
   function quickFillStaffWeek(staffCode) {
     if (!isRosterAdmin()) return;
-    const isOtBrush = rosterActiveBrush === 'OT_2' || rosterActiveBrush === 'OT_4';
     const { dates } = getActiveDates();
-    const targetSet = rosterTargetDays.size > 0 ? rosterTargetDays : new Set([1, 2, 3, 4, 5, 6]);
-    if (isOtBrush) {
-      const targetOt = rosterActiveBrush === 'OT_4' ? 4 : 2;
-      dates.forEach(d => {
-        if (!targetSet.has(d.dow)) return;
-        const { shift } = parseRosterCell(getRosterShift(d.iso, staffCode));
-        const base = (shift && shift !== 'OFF' && shift !== 'P') ? shift : 'C1';
-        setRosterShiftValue(d.iso, staffCode, formatRosterCell(base, targetOt));
-        patchRosterCellDom(d.iso, staffCode);
-      });
-      saveState(true);
-      showToast(`Đã gắn +${targetOt}h OT cho ${staffCode} theo các ngày đã chọn`, '⚡');
-      return;
+    const targetMap = rosterTargetDays.size > 0
+      ? rosterTargetDays
+      : new Map([[1, 'NORMAL'], [2, 'NORMAL'], [3, 'NORMAL'], [4, 'NORMAL'], [5, 'NORMAL'], [6, 'NORMAL']]);
+
+    let shift = 'C1';
+    let defaultOt = 0;
+    if (rosterActiveBrush === 'OT_2' || rosterActiveBrush === 'OT_4') {
+      shift = 'KEEP_OT';
+      defaultOt = rosterActiveBrush === 'OT_4' ? 4 : 2;
+    } else if (['C1', 'C2', 'C3', 'HC', 'OFF', 'P', ''].includes(rosterActiveBrush)) {
+      shift = rosterActiveBrush;
     }
-    const shift = (rosterActiveBrush !== 'CYCLE' && rosterActiveBrush !== '' && rosterActiveBrush !== 'OT_CUSTOM') ? rosterActiveBrush : 'C1';
+
     dates.forEach(d => {
-      if (!targetSet.has(d.dow)) return;
-      setRosterShiftValue(d.iso, staffCode, shift);
+      const dayMode = targetMap.get(d.dow);
+      if (!dayMode) return;
+      const nextVal = computeCellForDayMode(dayMode, shift, defaultOt, getRosterShift(d.iso, staffCode));
+      setRosterShiftValue(d.iso, staffCode, nextVal);
       patchRosterCellDom(d.iso, staffCode);
     });
     saveState(true);
-    showToast(`Đã điền ${SHIFT_MAP[shift]?.label || shift} cho ${staffCode}`, '✓');
+    if (shift === 'KEEP_OT') {
+      showToast(`Đã gắn +${defaultOt}h OT cho ${staffCode} theo các ngày đã chọn`, '⚡');
+    } else {
+      showToast(`Đã điền ${shift ? (SHIFT_MAP[shift]?.label || shift) : 'Xóa trống'} cho ${staffCode}`, '✓');
+    }
   }
 
   function assignGroupShiftForPeriod() {
@@ -433,23 +482,22 @@
 
     const { dates } = getActiveDates();
     const dayLabels = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-    const pickedDayNames = [1, 2, 3, 4, 5, 6, 0].filter(d => rosterTargetDays.has(d)).map(d => dayLabels[d]).join(', ');
+    const pickedDayNames = [1, 2, 3, 4, 5, 6, 0]
+      .filter(d => rosterTargetDays.has(d))
+      .map(d => {
+        const mode = rosterTargetDays.get(d);
+        if (mode === 'OT2') return `${dayLabels[d]}+2`;
+        if (mode === 'OT4') return `${dayLabels[d]}+4`;
+        if (mode === 'OFF') return `${dayLabels[d]} OFF`;
+        return dayLabels[d];
+      })
+      .join(', ');
 
     dates.forEach(d => {
-      if (!rosterTargetDays.has(d.dow)) return;
+      const dayMode = rosterTargetDays.get(d.dow);
+      if (!dayMode) return;
       members.forEach(m => {
-        let nextVal = '';
-        if (shift === 'KEEP_OT') {
-          const cur = parseRosterCell(getRosterShift(d.iso, m.code));
-          if (otHours > 0) {
-            const base = (cur.shift && cur.shift !== 'OFF' && cur.shift !== 'P') ? cur.shift : 'OT';
-            nextVal = formatRosterCell(base, otHours);
-          } else {
-            nextVal = cur.shift === 'OT' ? '' : cur.shift;
-          }
-        } else {
-          nextVal = shift ? formatRosterCell(shift, otHours) : (otHours > 0 ? `OT+${otHours}` : '');
-        }
+        const nextVal = computeCellForDayMode(dayMode, shift, otHours, getRosterShift(d.iso, m.code));
         setRosterShiftValue(d.iso, m.code, nextVal);
         patchRosterCellDom(d.iso, m.code);
       });
