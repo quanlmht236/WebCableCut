@@ -28,7 +28,7 @@
         btnAll.className = 'px-3 py-1 text-xs font-bold rounded-lg transition-all bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs cursor-pointer whitespace-nowrap';
         btnTabs.className = 'px-3 py-1 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-all cursor-pointer whitespace-nowrap';
         syncActiveTabIndicator(false);
-        ['stock', 'catalog', 'schedule', 'wos', 'agent'].forEach(id => {
+        ['stock', 'catalog', 'schedule', 'roster', 'wos', 'agent'].forEach(id => {
           const el = document.getElementById('content-' + id);
           if (el) { el.classList.remove('hidden'); el.style.display = 'block'; }
         });
@@ -41,7 +41,7 @@
     }
     window.setViewMode = setViewMode;
 
-    const TAB_ORDER = ['stock', 'catalog', 'schedule', 'wos', 'agent'];
+    const TAB_ORDER = ['stock', 'catalog', 'schedule', 'roster', 'wos', 'agent'];
     let _activeTabAnim = null;
 
     function syncActiveTabIndicator(animate = true) {
@@ -103,6 +103,9 @@
           renderScheduleGrid();
         }
       }
+      if (tabId === 'roster' && AppState.currentUser && typeof renderRoster === 'function') {
+        renderRoster();
+      }
       if (currentViewMode === 'all') {
         syncActiveTabIndicator(false);
         const targetEl = document.getElementById('content-' + tabId);
@@ -114,7 +117,7 @@
         const btn = document.getElementById('tab-' + t);
         const content = document.getElementById('content-' + t);
         if (btn) {
-          const isAdminTab = t !== 'schedule' && t !== 'stock';
+          const isAdminTab = t !== 'schedule' && t !== 'stock' && t !== 'roster';
           const prefix = isAdminTab ? 'admin-only ' : '';
           if (t === tabId) {
             btn.className = prefix + 'tab-btn is-active relative z-10 py-2.5 px-3.5 text-xs sm:text-sm font-bold text-blue-700 dark:text-sky-300 flex items-center gap-2 cursor-pointer rounded-xl whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50';
@@ -197,6 +200,7 @@
       try { renderCatalog(); } catch (e) { console.error('Lỗi renderCatalog:', e); }
       try { renderScheduleGrid(); } catch (e) { console.error('Lỗi renderScheduleGrid:', e); }
       try { renderWOTable(); } catch (e) { console.error('Lỗi renderWOTable:', e); }
+      try { if (typeof renderRoster === 'function') renderRoster(); } catch (e) { console.error('Lỗi renderRoster:', e); }
       try { updateKPIs(); } catch (e) { console.error('Lỗi updateKPIs:', e); }
       try { if (typeof renderFactoryRules === 'function') renderFactoryRules(); } catch (e) {}
       try { if (typeof renderAiChat === 'function') renderAiChat(); } catch (e) {}

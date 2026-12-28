@@ -1,6 +1,40 @@
 ﻿// ==========================================
 // APP STATE & CLOUD FIRESTORE SYNCHRONIZATION
 // ==========================================
+    const DEFAULT_STAFF_LIST = [
+      { id: 'nv_AF3003', code: 'AF3003', name: 'Trương Thanh Đông', group: 'Cắt cáp' },
+      { id: 'nv_AF0820', code: 'AF0820', name: 'Ngô Minh Quân', group: 'Cắt cáp' },
+      { id: 'nv_AF1159', code: 'AF1159', name: 'Phan Minh Tân', group: 'Cắt cáp' },
+      { id: 'nv_AF1156', code: 'AF1156', name: 'Nguyễn Thanh Toàn', group: 'Cắt cáp 4' },
+      { id: 'nv_AF1978', code: 'AF1978', name: 'Huỳnh Nguyễn Phát Huy', group: 'Cắt cáp 4' },
+      { id: 'nv_AF2010', code: 'AF2010', name: 'Huỳnh Ngọc Phú Hưng', group: 'Cắt cáp 4' },
+      { id: 'nv_AF2544', code: 'AF2544', name: 'Phạm Văn Phường', group: 'Cắt cáp 4' },
+      { id: 'nv_AF2556', code: 'AF2556', name: 'Tăng Nguyễn Hoàng Phúc', group: 'Cắt cáp 4' },
+      { id: 'nv_AF2924', code: 'AF2924', name: 'Nguyễn Minh Thành', group: 'Cắt cáp 4' },
+      { id: 'nv_AF3024', code: 'AF3024', name: 'Trần Thanh Phong', group: 'Cắt cáp 4' },
+      { id: 'nv_AF3025', code: 'AF3025', name: 'Trần Nguyễn Hoài Ân', group: 'Cắt cáp 4' },
+      { id: 'nv_AF3026', code: 'AF3026', name: 'Phạm Huy Hùng', group: 'Cắt cáp 4' },
+      { id: 'nv_AF1429', code: 'AF1429', name: 'Hồ Anh Duy', group: 'Cắt cáp 5' },
+      { id: 'nv_AF1667', code: 'AF1667', name: 'Trần Quốc Bảo', group: 'Cắt cáp 5' },
+      { id: 'nv_AF2473', code: 'AF2473', name: 'Đỗ Anh Phát', group: 'Cắt cáp 5' },
+      { id: 'nv_AF2896', code: 'AF2896', name: 'Trần Tấn Đạt', group: 'Cắt cáp 5' },
+      { id: 'nv_AF2940', code: 'AF2940', name: 'Đỗ Minh Hiếu', group: 'Cắt cáp 5' },
+      { id: 'nv_AF3004', code: 'AF3004', name: 'Nguyễn Hoàng Phúc', group: 'Cắt cáp 5' },
+      { id: 'nv_AF3032', code: 'AF3032', name: 'Nguyễn Đình Thành', group: 'Cắt cáp 5' },
+      { id: 'nv_AF3133', code: 'AF3133', name: 'Nguyễn Quốc Vinh', group: 'Cắt cáp 5' },
+      { id: 'nv_AF3143', code: 'AF3143', name: 'Ngô Trường Giang', group: 'Cắt cáp 5' },
+      { id: 'nv_AF0345', code: 'AF0345', name: 'Trần Hoàng Phương', group: 'Cắt cáp 6' },
+      { id: 'nv_AF1284', code: 'AF1284', name: 'Nguyễn Nhựt Bảo', group: 'Cắt cáp 6' },
+      { id: 'nv_AF2011', code: 'AF2011', name: 'Lê Quốc Thịnh', group: 'Cắt cáp 6' },
+      { id: 'nv_AF2472', code: 'AF2472', name: 'Trương Tấn Pháp', group: 'Cắt cáp 6' },
+      { id: 'nv_AF2697', code: 'AF2697', name: 'Đặng Anh Nhựt', group: 'Cắt cáp 6' },
+      { id: 'nv_AF2892', code: 'AF2892', name: 'Phạm Trường An', group: 'Cắt cáp 6' },
+      { id: 'nv_AF2944', code: 'AF2944', name: 'Nguyễn Văn Trường', group: 'Cắt cáp 6' },
+      { id: 'nv_AF3023', code: 'AF3023', name: 'Nguyễn Ngọc Toàn', group: 'Cắt cáp 6' },
+      { id: 'nv_AF3125', code: 'AF3125', name: 'Nguyễn Hoàng Bảo', group: 'Cắt cáp 6' }
+    ];
+    window.DEFAULT_STAFF_LIST = DEFAULT_STAFF_LIST;
+
     let AppState = {
       cableCatalog: [
         { id: 'cc_1', code: 'CABLE-12F-SM', name: 'Cáp 12F Singlemode G657A1', fibers: 12, standard: 'SM G657A1', jacket: 'LSZH' },
@@ -13,6 +47,8 @@
         { id: 'st_2', lotId: 'DRUM-2026-002', cableCode: 'CABLE-24F-OM4', totalMeters: 20000, allocatedMeters: 0, date: '2026-10-26', note: 'Cuộn cáp 24F OM4' }
       ],
       stockWoBomList: [],
+      staffList: JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST)),
+      staffRoster: {},
       wos: [
         { id: 'wo_1', woNumber: '423289', pn: '942-97918-F0156', cableCode: 'CABLE-12F-SM', length: 10, qty: 1000, totalMeters: 10000, cutMeters: 10000, status: 'done', dueDate: '2026-10-27', customer: 'Amphenol', desc: 'JUMPER 12F MPO', line: 'F1' },
         { id: 'wo_2', woNumber: '423290', pn: '942-97919-F0140', cableCode: 'CABLE-288F-RIB', length: 42.7, qty: 10, totalMeters: 427, cutMeters: 0, status: 'pending', dueDate: '2026-10-28', customer: 'ORACLE AMERICA, INC.', desc: 'PIGTAIL, MPO/APC(M) 36x, 288F', line: 'F3.1' },
@@ -120,6 +156,12 @@
       if (!Array.isArray(AppState.stockWoBomList)) {
         AppState.stockWoBomList = [];
       }
+      if (!Array.isArray(AppState.staffList) || AppState.staffList.length === 0) {
+        AppState.staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST));
+      }
+      if (!AppState.staffRoster || typeof AppState.staffRoster !== 'object' || Array.isArray(AppState.staffRoster)) {
+        AppState.staffRoster = {};
+      }
       if (!Array.isArray(AppState.wos)) {
         AppState.wos = [
           { id: 'wo_1', woNumber: '423289', pn: '942-97918-F0156', cableCode: 'CABLE-12F-SM', length: 10, qty: 1000, totalMeters: 10000, cutMeters: 10000, status: 'done', dueDate: '2026-10-27', customer: 'Amphenol', desc: 'JUMPER 12F MPO', line: 'F1' },
@@ -164,6 +206,8 @@ function loadState() {
             if (Array.isArray(parsed.cableCatalog)) AppState.cableCatalog = parsed.cableCatalog;
             if (Array.isArray(parsed.stock)) AppState.stock = parsed.stock;
             if (Array.isArray(parsed.stockWoBomList)) AppState.stockWoBomList = parsed.stockWoBomList;
+            if (Array.isArray(parsed.staffList) && parsed.staffList.length > 0) AppState.staffList = parsed.staffList;
+            if (parsed.staffRoster && typeof parsed.staffRoster === 'object' && !Array.isArray(parsed.staffRoster)) AppState.staffRoster = parsed.staffRoster;
             if (Array.isArray(parsed.wos)) {
               AppState.wos = parsed.wos;
               hasSavedWos = true;
@@ -524,7 +568,7 @@ function loadState() {
     let workshopConnectionVersion = 0;
 
     const WORKSHOP_FIELDS = [
-      'stock', 'stockWoBomList', 'cableCatalog', 'wos', 'schedule', 'machines', 'factoryRules', 'cableRates',
+      'stock', 'stockWoBomList', 'staffList', 'staffRoster', 'cableCatalog', 'wos', 'schedule', 'machines', 'factoryRules', 'cableRates',
       'lastSheetSyncTime', 'lastCutProgressSyncTime'
     ];
     const SHARED_SETTINGS_TYPES = {
@@ -560,7 +604,7 @@ function loadState() {
       const result = {};
       for (const key of WORKSHOP_FIELDS) {
         const value = data[key];
-        if (key === 'cableRates' ? value && typeof value === 'object' && !Array.isArray(value)
+        if ((key === 'cableRates' || key === 'staffRoster') ? value && typeof value === 'object' && !Array.isArray(value)
           : key.startsWith('last') ? typeof value === 'string' : Array.isArray(value)) {
           result[key] = value;
         }

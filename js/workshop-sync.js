@@ -1,5 +1,5 @@
 (() => {
-  const identifiedFields = new Set(['schedule', 'machines', 'wos', 'stock', 'stockWoBomList', 'cableCatalog', 'factoryRules']);
+  const identifiedFields = new Set(['schedule', 'machines', 'wos', 'stock', 'stockWoBomList', 'cableCatalog', 'factoryRules', 'staffList']);
 
   function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -103,7 +103,7 @@
     for (const [key, { before, after }] of Object.entries(edits)) {
       let value = after;
       if (identifiedFields.has(key)) value = mergeItems(server[key], before, after);
-      if (key === 'cableRates') value = mergeObject(server[key], before, after);
+      if (key === 'cableRates' || key === 'staffRoster') value = mergeObject(server[key], before, after);
       if (!equal(server[key], value)) result.push([key, copy(value)]);
     }
     return Object.fromEntries(result);
