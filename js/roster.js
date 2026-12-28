@@ -7,12 +7,33 @@
     { code: 'C2',  label: 'Ca 2',       short: 'C2',  desc: '14:00 – 22:00', cellCls: 'bg-blue-100/90 dark:bg-sky-500/25 text-blue-900 dark:text-sky-200 border-blue-300 dark:border-sky-500/50' },
     { code: 'C3',  label: 'Ca 3',       short: 'C3',  desc: '22:00 – 06:00', cellCls: 'bg-purple-100/90 dark:bg-violet-500/25 text-purple-900 dark:text-violet-200 border-purple-300 dark:border-violet-500/50' },
     { code: 'HC',  label: 'Hành chính', short: 'HC',  desc: '07:30 – 16:30', cellCls: 'bg-emerald-100/90 dark:bg-emerald-500/25 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-500/50' },
+    { code: 'OT',  label: 'Tăng ca',    short: 'OT',  desc: 'Tăng ca ngày nghỉ / CN', cellCls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-900 dark:text-orange-200 border-orange-300 dark:border-orange-500/50' },
     { code: 'OFF', label: 'Nghỉ (OFF)', short: 'OFF', desc: 'Nghỉ định kỳ',  cellCls: 'bg-slate-200/80 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600' },
     { code: 'P',   label: 'Phép (P)',   short: 'P',   desc: 'Nghỉ phép',     cellCls: 'bg-rose-100/90 dark:bg-rose-500/25 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-500/50' }
   ];
   const SHIFT_MAP = Object.fromEntries(ROSTER_SHIFTS.map(s => [s.code, s]));
   const CYCLE_ORDER = ['', 'C1', 'C2', 'C3', 'HC', 'OFF', 'P'];
-  const ROTATE_NEXT = { C1: 'C2', C2: 'C3', C3: 'C1', HC: 'HC', OFF: 'OFF', P: '' };
+  const ROTATE_NEXT = { C1: 'C2', C2: 'C3', C3: 'C1', HC: 'HC', OFF: 'OFF', OT: '', P: '' };
+
+  function parseRosterCell(raw) {
+    if (!raw) return { shift: '', ot: 0 };
+    const s = String(raw).trim();
+    const plusIdx = s.indexOf('+');
+    if (plusIdx === -1) return { shift: s, ot: 0 };
+    const shift = s.slice(0, plusIdx).trim();
+    const otVal = Number(s.slice(plusIdx + 1).replace(/h$/i, '').trim());
+    return { shift, ot: Number.isFinite(otVal) && otVal > 0 ? Math.round(otVal * 10) / 10 : 0 };
+  }
+
+  function formatRosterCell(shift, ot) {
+    const cleanShift = String(shift || '').trim();
+    const otNum = Number(ot);
+    const cleanOt = Number.isFinite(otNum) && otNum > 0 ? Math.round(otNum * 10) / 10 : 0;
+    if (!cleanShift && cleanOt > 0) return `OT+${cleanOt}`;
+    if (!cleanShift) return '';
+    if (cleanShift === 'OFF' || cleanShift === 'P') return cleanShift;
+    return cleanOt > 0 ? `${cleanShift}+${cleanOt}` : cleanShift;
+  }
 
   let rosterViewMode = 'week'; // 'week' | 'month'
   let rosterWeekOffset = 0;    // 0 = tuần hiện tại
@@ -152,25 +173,63 @@
 
   function onRosterCellClick(dateISO, staffCode) {
     if (!isRosterAdmin()) return;
-    const current = getRosterShift(dateISO, staffCode);
+    const raw = getRosterShift(dateISO, staffCode);
+    const { shift: curShift, ot: curOt } = parseRosterCell(raw);
     let next = '';
-    if (rosterActiveBrush === 'CYCLE') {
-      const idx = CYCLE_ORDER.indexOf(current);
-      next = CYCLE_ORDER[(idx + 1) % CYCLE_ORDER.length];
+
+    if (rosterActiveBrush === 'OT_2' || rosterActiveBrush === 'OT_4') {
+      const targetOt = rosterActiveBrush === 'OT_4' ? 4 : 2;
+      if (curShift === 'OFF' || curShift === 'P' || !curShift) {
+        next = curShift === 'OT' && curOt === targetOt ? '' : `OT+${targetOt}`;
+      } else {
+        const nextOt = curOt === targetOt ? 0 : targetOt;
+        next = formatRosterCell(curShift, nextOt);
+      }
+    } else if (rosterActiveBrush === 'OT_CUSTOM') {
+      const inp = prompt(`Nhập số giờ tăng ca (OT) cho ${staffCode} ngày ${dateISO} (nhập 0 để xóa OT):`, curOt > 0 ? String(curOt) : '4');
+      if (inp === null) return;
+      const val = Number(String(inp).replace(/,/g, '.').trim());
+      if (!Number.isFinite(val) || val < 0) {
+        alert('Số giờ tăng ca không hợp lệ!');
+        return;
+      }
+      if (val === 0) {
+        next = curShift === 'OT' ? '' : curShift;
+      } else {
+        const base = (curShift && curShift !== 'OFF' && curShift !== 'P') ? curShift : 'OT';
+        next = formatRosterCell(base, val);
+      }
+    } else if (rosterActiveBrush === 'CYCLE') {
+      const idx = CYCLE_ORDER.indexOf(curShift);
+      const nextShift = CYCLE_ORDER[(idx + 1) % CYCLE_ORDER.length];
+      next = formatRosterCell(nextShift, (nextShift && nextShift !== 'OFF' && nextShift !== 'P') ? curOt : 0);
     } else if (rosterActiveBrush === '') {
       next = '';
     } else {
-      // Nếu ô đã đúng ca đang chọn cọ -> bấm lần nữa để bỏ trống cho nhanh
-      next = current === rosterActiveBrush ? '' : rosterActiveBrush;
+      next = (curShift === rosterActiveBrush && curOt === 0) ? '' : formatRosterCell(rosterActiveBrush, 0);
     }
+
     setRosterShiftValue(dateISO, staffCode, next);
     saveState();
   }
 
   function quickFillStaffWeek(staffCode) {
     if (!isRosterAdmin()) return;
-    const shift = (rosterActiveBrush !== 'CYCLE' && rosterActiveBrush !== '') ? rosterActiveBrush : 'C1';
+    const isOtBrush = rosterActiveBrush === 'OT_2' || rosterActiveBrush === 'OT_4';
     const { dates } = getActiveDates();
+    if (isOtBrush) {
+      const targetOt = rosterActiveBrush === 'OT_4' ? 4 : 2;
+      dates.forEach(d => {
+        if (d.isSunday) return;
+        const { shift } = parseRosterCell(getRosterShift(d.iso, staffCode));
+        const base = (shift && shift !== 'OFF' && shift !== 'P') ? shift : 'C1';
+        setRosterShiftValue(d.iso, staffCode, formatRosterCell(base, targetOt));
+      });
+      saveState();
+      showToast(`Đã gắn +${targetOt}h OT (T2–T7) cho ${staffCode}`, '⚡');
+      return;
+    }
+    const shift = (rosterActiveBrush !== 'CYCLE' && rosterActiveBrush !== '' && rosterActiveBrush !== 'OT_CUSTOM') ? rosterActiveBrush : 'C1';
     dates.forEach(d => {
       if (!d.isSunday) {
         setRosterShiftValue(d.iso, staffCode, shift);
@@ -184,20 +243,22 @@
     if (!isRosterAdmin()) return;
     const group = document.getElementById('rosterQuickGroup')?.value || '';
     const shift = document.getElementById('rosterQuickShift')?.value || '';
+    const otHours = Number(document.getElementById('rosterQuickOt')?.value || 0);
     const includeSun = Boolean(document.getElementById('rosterQuickIncludeSun')?.checked);
     if (!group) { showToast('Vui lòng chọn tổ!', '⚠️'); return; }
     const members = getStaffList().filter(s => s.group === group);
     if (members.length === 0) return;
 
+    const val = shift ? formatRosterCell(shift, otHours) : (otHours > 0 ? `OT+${otHours}` : '');
     const { dates } = getActiveDates();
     dates.forEach(d => {
       if (d.isSunday && !includeSun) return;
       members.forEach(m => {
-        setRosterShiftValue(d.iso, m.code, shift);
+        setRosterShiftValue(d.iso, m.code, val);
       });
     });
     saveState();
-    const label = shift ? (SHIFT_MAP[shift]?.label || shift) : 'Xóa trống';
+    const label = val || 'Xóa trống';
     showToast(`Đã gán "${label}" cho ${members.length} NV tổ ${group} (${includeSun ? 'T2–CN' : 'T2–T7'})`, '👥');
   }
 
@@ -216,11 +277,13 @@
       const prevISO = toISODate(new Date(prevMon.getFullYear(), prevMon.getMonth(), prevMon.getDate() + i));
       const curISO = toISODate(new Date(curMon.getFullYear(), curMon.getMonth(), curMon.getDate() + i));
       staff.forEach(m => {
-        const prevShift = getRosterShift(prevISO, m.code);
-        if (!prevShift) return;
+        const prevRaw = getRosterShift(prevISO, m.code);
+        if (!prevRaw) return;
+        const { shift: prevShift, ot: prevOt } = parseRosterCell(prevRaw);
         const nextShift = rotate ? (ROTATE_NEXT[prevShift] ?? prevShift) : prevShift;
-        if (nextShift) {
-          setRosterShiftValue(curISO, m.code, nextShift);
+        const nextVal = rotate ? formatRosterCell(nextShift, 0) : formatRosterCell(nextShift, prevOt);
+        if (nextVal) {
+          setRosterShiftValue(curISO, m.code, nextVal);
           count++;
         }
       });
@@ -242,31 +305,36 @@
     }
     const { dates, title } = getActiveDates();
     const staff = getFilteredStaff();
-    const headers = ['Mã NV', 'Họ Tên', 'Tổ', ...dates.map(d => `${d.dowLabel} ${String(d.dayNum).padStart(2, '0')}/${String(d.monthNum).padStart(2, '0')}`), 'Tổng công'];
+    const headers = ['Mã NV', 'Họ Tên', 'Tổ', ...dates.map(d => `${d.dowLabel} ${String(d.dayNum).padStart(2, '0')}/${String(d.monthNum).padStart(2, '0')}`), 'Tổng công', 'Tổng giờ OT'];
     const rows = [headers];
 
     staff.forEach(m => {
       let workDays = 0;
+      let totalOt = 0;
       const cols = dates.map(d => {
-        const s = getRosterShift(d.iso, m.code);
-        if (s && s !== 'OFF' && s !== 'P') workDays++;
-        return s || '';
+        const raw = getRosterShift(d.iso, m.code);
+        const { shift, ot } = parseRosterCell(raw);
+        if (shift && shift !== 'OFF' && shift !== 'P') workDays++;
+        totalOt += ot;
+        return raw || '';
       });
-      rows.push([m.code, m.name, m.group, ...cols, workDays]);
+      rows.push([m.code, m.name, m.group, ...cols, workDays, Math.round(totalOt * 10) / 10]);
     });
 
     // Dòng tổng nhân sự theo từng ca mỗi ngày
     ['C1', 'C2', 'C3', 'HC', 'OFF', 'P'].forEach(sc => {
-      const counts = dates.map(d => staff.reduce((sum, m) => sum + (getRosterShift(d.iso, m.code) === sc ? 1 : 0), 0));
-      rows.push(['', `Tổng ${SHIFT_MAP[sc].label}`, '', ...counts, '']);
+      const counts = dates.map(d => staff.reduce((sum, m) => sum + (parseRosterCell(getRosterShift(d.iso, m.code)).shift === sc ? 1 : 0), 0));
+      rows.push(['', `Tổng ${SHIFT_MAP[sc].label}`, '', ...counts, '', '']);
     });
+    const otTotals = dates.map(d => Math.round(staff.reduce((sum, m) => sum + parseRosterCell(getRosterShift(d.iso, m.code)).ot, 0) * 10) / 10);
+    rows.push(['', 'Tổng giờ OT', '', ...otTotals, '', Math.round(otTotals.reduce((a, b) => a + b, 0) * 10) / 10]);
 
     const ws = XLSX.utils.aoa_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'LichDiCa');
     const safeName = title.replace(/[^a-zA-Z0-9_-]+/g, '_');
     XLSX.writeFile(wb, `Lich_Di_Ca_${safeName}.xlsx`);
-    showToast('Đã xuất file Excel lịch đi ca!', '📥');
+    showToast('Đã xuất file Excel lịch đi ca (kèm giờ OT)!', '📥');
   }
 
   function getFilteredStaff() {
@@ -308,7 +376,10 @@
     if (!bar) return;
     const brushes = [
       { id: 'CYCLE', label: '👆 Bấm xoay vòng', cls: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600' },
-      ...ROSTER_SHIFTS.map(s => ({ id: s.code, label: `${s.short} · ${s.label}`, cls: s.cellCls })),
+      ...ROSTER_SHIFTS.filter(s => s.code !== 'OT').map(s => ({ id: s.code, label: `${s.short} · ${s.label}`, cls: s.cellCls })),
+      { id: 'OT_2', label: '⚡ +2h OT', cls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-800 dark:text-orange-200 border-orange-300 dark:border-orange-500/50' },
+      { id: 'OT_4', label: '⚡ +4h OT', cls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-900 dark:text-orange-200 border-orange-400 dark:border-orange-500/60' },
+      { id: 'OT_CUSTOM', label: '⚡ OT nhập giờ', cls: 'bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-300 dark:border-orange-700' },
       { id: '', label: '🧹 Tẩy ô', cls: 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800' }
     ];
     bar.innerHTML = brushes.map(b => {
@@ -345,23 +416,28 @@
     const badgeEl = document.getElementById('badgeRosterCount');
     if (badgeEl) badgeEl.textContent = `${getStaffList().length} NV`;
 
-    // KPI hôm nay (đếm số người đi từng ca trong hôm nay)
+    // KPI hôm nay (đếm số người đi từng ca + tăng ca trong hôm nay)
     const todayISO = getTodayISO();
     const allStaff = getStaffList();
-    const todayCounts = { C1: 0, C2: 0, C3: 0, HC: 0, OFF: 0 };
+    const todayCounts = { C1: 0, C2: 0, C3: 0, HC: 0, OT_NV: 0, OT_H: 0 };
     allStaff.forEach(m => {
-      const s = getRosterShift(todayISO, m.code);
-      if (s === 'C1') todayCounts.C1++;
-      else if (s === 'C2') todayCounts.C2++;
-      else if (s === 'C3') todayCounts.C3++;
-      else if (s === 'HC') todayCounts.HC++;
-      else if (s === 'OFF' || s === 'P') todayCounts.OFF++;
+      const { shift, ot } = parseRosterCell(getRosterShift(todayISO, m.code));
+      if (shift === 'C1') todayCounts.C1++;
+      else if (shift === 'C2') todayCounts.C2++;
+      else if (shift === 'C3') todayCounts.C3++;
+      else if (shift === 'HC') todayCounts.HC++;
+      if (ot > 0) {
+        todayCounts.OT_NV++;
+        todayCounts.OT_H += ot;
+      }
     });
     const setKpi = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
     setKpi('kpiRosterC1', todayCounts.C1);
     setKpi('kpiRosterC2', todayCounts.C2);
     setKpi('kpiRosterC3', todayCounts.C3);
     setKpi('kpiRosterHC', todayCounts.HC);
+    setKpi('kpiRosterOtNv', todayCounts.OT_NV);
+    setKpi('kpiRosterOtHours', `${Math.round(todayCounts.OT_H * 10) / 10}h`);
 
     const isMonth = rosterViewMode === 'month';
     const cellW = isMonth ? 'min-w-[44px] w-[44px]' : 'min-w-[82px]';
@@ -391,21 +467,23 @@
         `;
         members.forEach(m => {
           let workDays = 0;
-          const shiftSummary = { C1: 0, C2: 0, C3: 0, HC: 0 };
+          let totalOt = 0;
           const cellsHtml = dates.map(d => {
-            const sc = getRosterShift(d.iso, m.code);
-            if (sc && sc !== 'OFF' && sc !== 'P') {
-              workDays++;
-              if (shiftSummary[sc] !== undefined) shiftSummary[sc]++;
-            }
+            const raw = getRosterShift(d.iso, m.code);
+            const { shift: sc, ot } = parseRosterCell(raw);
+            if (sc && sc !== 'OFF' && sc !== 'P') workDays++;
+            totalOt += ot;
             const info = sc ? SHIFT_MAP[sc] : null;
             const clickAttr = admin ? `onclick="onRosterCellClick('${d.iso}', '${escapeHtml(m.code)}')"` : '';
             const cursorCls = admin ? 'cursor-pointer hover:scale-[1.04] active:scale-95' : 'cursor-default';
             const sunBg = !info && d.isSunday ? 'bg-rose-50/40 dark:bg-rose-950/15' : '';
+            const otBadge = ot > 0
+              ? `<span class="block text-[9px] leading-tight font-extrabold text-orange-600 dark:text-orange-300">+${ot}h</span>`
+              : '';
             return `
               <td class="p-1 text-center border-l border-slate-100 dark:border-slate-800/80 ${d.isToday ? 'bg-blue-50/40 dark:bg-sky-950/20' : sunBg}">
-                <button type="button" ${clickAttr} class="w-full min-h-[32px] px-1 py-1 rounded-lg border text-[11px] font-mono font-extrabold transition-all ${cursorCls} ${info ? info.cellCls : 'border-dashed border-slate-200/80 dark:border-slate-700/60 text-slate-300 dark:text-slate-600 hover:border-blue-400'}" title="${escapeHtml(m.name)} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}${info ? ' • ' + info.label + ' (' + info.desc + ')' : ''}">
-                  ${info ? info.short : '·'}
+                <button type="button" ${clickAttr} class="w-full min-h-[34px] px-1 py-0.5 rounded-lg border text-[11px] font-mono font-extrabold leading-tight transition-all ${cursorCls} ${info ? info.cellCls : 'border-dashed border-slate-200/80 dark:border-slate-700/60 text-slate-300 dark:text-slate-600 hover:border-blue-400'} ${ot > 0 ? 'ring-1 ring-orange-400/80' : ''}" title="${escapeHtml(m.name)} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}${info ? ' • ' + info.label : ''}${ot > 0 ? ' • Tăng ca +' + ot + 'h' : ''}">
+                  <span>${info ? info.short : '·'}</span>${otBadge}
                 </button>
               </td>
             `;
@@ -413,6 +491,7 @@
 
           const curUserName = (AppState.currentUser?.name || '').toLowerCase();
           const isMe = curUserName && m.name.toLowerCase() === curUserName;
+          const otRounded = Math.round(totalOt * 10) / 10;
           bodyHtml += `
             <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800/70 ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
               <td class="sticky left-0 z-10 bg-white/95 dark:bg-slate-900/95 px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70">
@@ -428,9 +507,9 @@
                 </div>
               </td>
               ${cellsHtml}
-              <td class="px-2.5 py-2 text-center font-mono text-xs border-l border-slate-200 dark:border-slate-700 whitespace-nowrap">
-                <span class="font-extrabold text-slate-900 dark:text-white">${workDays}</span>
-                <span class="text-[10px] text-slate-400">ngày</span>
+              <td class="px-2 py-1.5 text-center font-mono text-xs border-l border-slate-200 dark:border-slate-700 whitespace-nowrap">
+                <div><span class="font-extrabold text-slate-900 dark:text-white">${workDays}</span><span class="text-[10px] text-slate-400">n</span></div>
+                ${otRounded > 0 ? `<div class="text-[10px] font-extrabold text-orange-600 dark:text-orange-300">⚡${otRounded}h</div>` : ''}
               </td>
             </tr>
           `;
@@ -438,11 +517,11 @@
       });
     }
 
-    // Dòng tổng nhân sự mỗi ca theo từng ngày
+    // Dòng tổng nhân sự mỗi ca + tổng giờ tăng ca theo từng ngày
     const summaryRows = ['C1', 'C2', 'C3', 'HC'].map(sc => {
       const info = SHIFT_MAP[sc];
       const cells = dates.map(d => {
-        const cnt = staff.reduce((sum, m) => sum + (getRosterShift(d.iso, m.code) === sc ? 1 : 0), 0);
+        const cnt = staff.reduce((sum, m) => sum + (parseRosterCell(getRosterShift(d.iso, m.code)).shift === sc ? 1 : 0), 0);
         return `<td class="px-1 py-1.5 text-center font-mono text-[11px] font-extrabold border-l border-slate-200/70 dark:border-slate-700/70 ${cnt > 0 ? '' : 'text-slate-300 dark:text-slate-600'}">${cnt}</td>`;
       }).join('');
       return `
@@ -455,7 +534,24 @@
           <td class="border-l border-slate-200 dark:border-slate-700"></td>
         </tr>
       `;
-    }).join('');
+    }).join('') + (() => {
+      let grandOt = 0;
+      const otCells = dates.map(d => {
+        const h = Math.round(staff.reduce((sum, m) => sum + parseRosterCell(getRosterShift(d.iso, m.code)).ot, 0) * 10) / 10;
+        grandOt += h;
+        return `<td class="px-1 py-1.5 text-center font-mono text-[11px] font-extrabold border-l border-slate-200/70 dark:border-slate-700/70 ${h > 0 ? 'text-orange-600 dark:text-orange-300' : 'text-slate-300 dark:text-slate-600'}">${h > 0 ? h + 'h' : '0'}</td>`;
+      }).join('');
+      return `
+        <tr class="border-t border-orange-200/80 dark:border-orange-800/60 bg-orange-50/70 dark:bg-orange-950/30">
+          <td colspan="2" class="sticky left-0 z-10 bg-orange-50/95 dark:bg-orange-950/90 px-3 py-1.5 text-[11px] font-bold text-orange-800 dark:text-orange-200 border-r border-slate-200 dark:border-slate-700">
+            <span class="inline-block px-1.5 py-0.5 rounded border text-[10px] font-mono mr-1.5 ${SHIFT_MAP.OT.cellCls}">OT</span>
+            <span>Tổng giờ Tăng Ca</span>
+          </td>
+          ${otCells}
+          <td class="px-2 py-1.5 text-center font-mono text-[11px] font-extrabold text-orange-600 dark:text-orange-300 border-l border-slate-200 dark:border-slate-700">${Math.round(grandOt * 10) / 10}h</td>
+        </tr>
+      `;
+    })();
 
     container.innerHTML = `
       <table class="w-full text-left border-collapse text-xs">
@@ -464,7 +560,7 @@
             <th class="sticky left-0 z-30 bg-slate-50 dark:bg-slate-900 px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[74px] w-[74px]">Mã NV</th>
             <th class="sticky left-[74px] z-30 bg-slate-50 dark:bg-slate-900 px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[165px]">Họ Tên</th>
             ${headDaysHtml}
-            <th class="px-2.5 py-2.5 text-center border-b border-l border-slate-200 dark:border-slate-700 min-w-[66px]">Công</th>
+            <th class="px-2 py-2.5 text-center border-b border-l border-slate-200 dark:border-slate-700 min-w-[68px]">Công/OT</th>
           </tr>
         </thead>
         <tbody>${bodyHtml}</tbody>

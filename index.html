@@ -592,8 +592,8 @@
         </div>
       </div>
 
-      <!-- 4 KPI QUÂN SỐ HÔM NAY -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+      <!-- 5 KPI QUÂN SỐ & TĂNG CA HÔM NAY -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
         <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <p class="text-[10px] font-bold text-amber-600 uppercase">Hôm nay · Ca 1</p>
@@ -621,6 +621,13 @@
             <p class="text-xl font-extrabold font-mono text-emerald-600 mt-0.5"><span id="kpiRosterHC">0</span> <span class="text-xs font-normal text-slate-400">NV</span></p>
           </div>
           <span class="text-xs font-mono font-bold px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800">HC</span>
+        </div>
+        <div class="col-span-2 sm:col-span-1 bg-white p-3 rounded-2xl border border-orange-200 shadow-xs flex items-center justify-between">
+          <div>
+            <p class="text-[10px] font-bold text-orange-600 uppercase">Hôm nay · Tăng Ca</p>
+            <p class="text-xl font-extrabold font-mono text-orange-600 mt-0.5"><span id="kpiRosterOtNv">0</span> <span class="text-xs font-normal text-slate-400">NV</span></p>
+          </div>
+          <span id="kpiRosterOtHours" class="text-xs font-mono font-bold px-2 py-1 rounded-lg bg-orange-100 text-orange-800">0h</span>
         </div>
       </div>
 
@@ -668,8 +675,15 @@
                 <option value="C2">C2 · Ca 2 (14–22h)</option>
                 <option value="C3">C3 · Ca 3 (22–06h)</option>
                 <option value="HC">HC · Hành chính</option>
+                <option value="OT">OT · Tăng ca CN</option>
                 <option value="OFF">OFF · Nghỉ</option>
                 <option value="">🧹 Xóa trống</option>
+              </select>
+              <select id="rosterQuickOt" class="px-2.5 py-1.5 rounded-xl border border-orange-200 bg-orange-50/70 text-orange-800 font-bold text-xs" title="Giờ tăng ca kèm theo">
+                <option value="0">Không OT</option>
+                <option value="2">⚡ +2h OT</option>
+                <option value="4">⚡ +4h OT</option>
+                <option value="8">⚡ +8h OT (CN)</option>
               </select>
               <label class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 cursor-pointer">
                 <input type="checkbox" id="rosterQuickIncludeSun" class="rounded cursor-pointer" />
@@ -2830,7 +2844,7 @@
   <script src="js/sync-sheets.js?v=20261228_1"></script>
   <script src="js/stock-bom.js?v=20261228_11"></script>
   <script src="js/schedule.js?v=20261228_2"></script>
-  <script src="js/roster.js?v=20261228_1"></script>
+  <script src="js/roster.js?v=20261228_2"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
   <script src="js/app.js?v=20261228_5"></script>
 </body>
