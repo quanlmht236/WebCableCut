@@ -653,7 +653,7 @@
 
           <!-- Lọc Tổ & Tìm nhân viên -->
           <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <select id="rosterFilterGroup" onchange="renderRoster()" class="flex-1 sm:flex-none px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500">
+            <select id="rosterFilterGroup" onchange="onRosterFilterGroupChange()" class="flex-1 sm:flex-none px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500">
               <option value="ALL">-- Tất cả tổ --</option>
             </select>
             <input type="text" id="rosterSearchInput" oninput="renderRoster()" placeholder="🔍 Tìm tên hoặc mã AF..." class="flex-1 sm:w-48 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500" />
@@ -672,7 +672,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <span class="text-[11px] font-bold text-slate-500">Gán nhanh cả tổ:</span>
-              <select id="rosterQuickGroup" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-xs"></select>
+              <select id="rosterQuickGroup" onchange="onRosterQuickGroupChange()" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-xs"></select>
               <select id="rosterQuickShift" onchange="onRosterQuickShiftChange()" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-bold text-xs">
                 <option value="C1">C1 · Ca 1 (06–14h)</option>
                 <option value="C2">C2 · Ca 2 (14–22h)</option>
@@ -2856,7 +2856,7 @@
   <script src="js/sync-sheets.js?v=20261228_1"></script>
   <script src="js/stock-bom.js?v=20261228_11"></script>
   <script src="js/schedule.js?v=20261228_2"></script>
-  <script src="js/roster.js?v=20261228_4"></script>
+  <script src="js/roster.js?v=20261228_5"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
   <script src="js/app.js?v=20261228_5"></script>
 </body>

@@ -643,6 +643,29 @@
       const prev = quickSel.value;
       quickSel.innerHTML = groups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
       if (prev && Array.from(quickSel.options).some(o => o.value === prev)) quickSel.value = prev;
+      if (filterSel && filterSel.value !== 'ALL' && Array.from(quickSel.options).some(o => o.value === filterSel.value)) {
+        quickSel.value = filterSel.value;
+      }
+    }
+  }
+
+  function onRosterFilterGroupChange() {
+    const val = document.getElementById('rosterFilterGroup')?.value || 'ALL';
+    if (val !== 'ALL') {
+      const quickSel = document.getElementById('rosterQuickGroup');
+      if (quickSel && Array.from(quickSel.options).some(o => o.value === val)) {
+        quickSel.value = val;
+      }
+    }
+    renderRoster();
+  }
+
+  function onRosterQuickGroupChange() {
+    const val = document.getElementById('rosterQuickGroup')?.value || '';
+    const filterSel = document.getElementById('rosterFilterGroup');
+    if (val && filterSel && filterSel.value !== 'ALL' && filterSel.value !== val && Array.from(filterSel.options).some(o => o.value === val)) {
+      filterSel.value = val;
+      renderRoster();
     }
   }
 
@@ -941,6 +964,8 @@
   window.shiftRosterPeriod = shiftRosterPeriod;
   window.resetRosterToCurrent = resetRosterToCurrent;
   window.setRosterBrush = setRosterBrush;
+  window.onRosterFilterGroupChange = onRosterFilterGroupChange;
+  window.onRosterQuickGroupChange = onRosterQuickGroupChange;
   window.onRosterQuickShiftChange = onRosterQuickShiftChange;
   window.toggleRosterTargetDay = toggleRosterTargetDay;
   window.selectRosterTargetDaysPreset = selectRosterTargetDaysPreset;
