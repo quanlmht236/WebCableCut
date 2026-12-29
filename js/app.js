@@ -253,7 +253,6 @@
       if (typeof renderDailyReceiveList === 'function') renderDailyReceiveList();
       if (typeof renderWoBomListTable === 'function') renderWoBomListTable();
       if (typeof renderWoBomPickerOptions === 'function') renderWoBomPickerOptions();
-      if (typeof initScheduleSortables === 'function') initScheduleSortables();
     }
     function renderCatalog() {
       const tbody = document.getElementById('cableCatalogBody');

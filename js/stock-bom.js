@@ -268,12 +268,17 @@
       });
       if (!ok) return;
       AppState.stock = AppState.stock.filter(item => item.id !== id);
+      if (window._stockPhotoUploading) window._stockPhotoUploading.delete(s.id);
+      if (window._stockPhotoCache) delete window._stockPhotoCache[s.id];
       if (s.hasPhoto && typeof deleteStockPhoto === 'function') deleteStockPhoto(s.id);
-      saveState();
-      renderStock();
+      syncStockMaterialLabels();
+      renderStockCompareTable();
+      renderDailyReceiveList();
+      if (typeof updateKPIs === 'function') updateKPIs();
+      scheduleStockPersist(0);
       showToast(`Đã xóa ${isFanout ? 'đợt Fanout ' : 'lô cáp '}` + s.lotId, '🗑️');
     }
-    async function saveStockForm() {
+    function saveStockForm() {
       const id = document.getElementById('editStockId').value;
       const materialType = document.getElementById('inputStockMaterialType')?.value === 'fanout' ? 'fanout' : 'cable';
       const isFanout = materialType === 'fanout';
@@ -288,7 +293,12 @@
       const dParts = date.split('-');
       const ddmm = dParts.length === 3 ? `${dParts[2]}${dParts[1]}` : '0000';
       const autoLot = `${isFanout ? 'FO' : 'NHAN'}-${ddmm}-${Math.floor(100 + Math.random() * 900)}`;
+      const modalPhotoUrl = _modalStockPhotoDataUrl;
+      const modalPhotoRemoved = _modalStockPhotoRemoved;
+      const wasKnownCode = getKnownMaterialCodes(materialType).some(c => c.code.toLowerCase() === code.toLowerCase());
       let targetId = id;
+      let lotForUpload = autoLot;
+      let photoUploading = false;
       if (id) {
         const idx = AppState.stock.findIndex(s => s.id === id);
         if (idx >= 0) {
@@ -297,46 +307,58 @@
             return;
           }
           const lot = AppState.stock[idx].lotId || autoLot;
+          lotForUpload = lot;
           let hasPhoto = Boolean(AppState.stock[idx].hasPhoto || AppState.stock[idx].photoUrl);
           let photoUrl = AppState.stock[idx].photoUrl || '';
           let photoPublicId = AppState.stock[idx].photoPublicId || '';
-          if (_modalStockPhotoRemoved) {
+          if (modalPhotoRemoved) {
             hasPhoto = false;
             photoUrl = '';
             photoPublicId = '';
-            if (typeof deleteStockPhoto === 'function') await deleteStockPhoto(id);
-          } else if (_modalStockPhotoDataUrl) {
+            if (window._stockPhotoUploading) window._stockPhotoUploading.delete(id);
+            if (window._stockPhotoCache) delete window._stockPhotoCache[id];
+            if (typeof deleteStockPhoto === 'function') deleteStockPhoto(id);
+          } else if (modalPhotoUrl) {
             hasPhoto = true;
-            if (typeof saveStockPhoto === 'function') {
-              const res = await saveStockPhoto(id, _modalStockPhotoDataUrl, { date, cableCode: code, lotId: lot, materialType });
-              if (res?.photoUrl) {
-                photoUrl = res.photoUrl;
-                photoPublicId = res.photoPublicId || '';
-              }
-            }
+            photoUrl = '';
+            photoPublicId = '';
+            photoUploading = true;
+            window._stockPhotoCache = window._stockPhotoCache || {};
+            window._stockPhotoCache[id] = modalPhotoUrl;
+            window._stockPhotoUploading = window._stockPhotoUploading || new Set();
+            window._stockPhotoUploading.add(id);
           }
           AppState.stock[idx] = { ...AppState.stock[idx], materialType, lotId: lot, cableCode: code, totalMeters: meters, date, receivedAt, receiver, note, hasPhoto, photoUrl, photoPublicId };
-          showToast(`Đã cập nhật đợt nhận ${isFanout ? 'Fanout' : 'cáp'} ${code}`, '✓');
+          showToast(`Đã cập nhật đợt nhận ${isFanout ? 'Fanout' : 'cáp'} ${code}${photoUploading ? ' (đang tải ảnh lên mây...)' : ''}`, '✓');
         }
       } else {
         targetId = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
-        const hasPhoto = Boolean(_modalStockPhotoDataUrl);
-        let photoUrl = '';
-        let photoPublicId = '';
-        if (hasPhoto && typeof saveStockPhoto === 'function') {
-          const res = await saveStockPhoto(targetId, _modalStockPhotoDataUrl, { date, cableCode: code, lotId: autoLot, materialType });
-          if (res?.photoUrl) {
-            photoUrl = res.photoUrl;
-            photoPublicId = res.photoPublicId || '';
-          }
+        const hasPhoto = Boolean(modalPhotoUrl);
+        if (hasPhoto) {
+          photoUploading = true;
+          window._stockPhotoCache = window._stockPhotoCache || {};
+          window._stockPhotoCache[targetId] = modalPhotoUrl;
+          window._stockPhotoUploading = window._stockPhotoUploading || new Set();
+          window._stockPhotoUploading.add(targetId);
         }
         const createdBy = (AppState.currentUser?.username || '').trim();
         const createdByName = (AppState.currentUser?.name || createdBy).trim();
-        AppState.stock.push({ id: targetId, materialType, lotId: autoLot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, receivedAt, receiver, createdBy, createdByName, note, hasPhoto, photoUrl, photoPublicId });
-        showToast(`Đã ghi nhận +${meters.toLocaleString()}m ${isFanout ? 'Fanout' : 'cáp'} ${code}`, '✓');
+        AppState.stock.push({ id: targetId, materialType, lotId: autoLot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, receivedAt, receiver, createdBy, createdByName, note, hasPhoto, photoUrl: '', photoPublicId: '' });
+        _lastJustAddedStockId = targetId;
+        setTimeout(() => { if (_lastJustAddedStockId === targetId) _lastJustAddedStockId = null; }, 650);
+        showToast(`Đã ghi nhận +${meters.toLocaleString()}m ${isFanout ? 'Fanout' : 'cáp'} ${code}${photoUploading ? ' (đang tải ảnh lên mây...)' : ''}`, '✓');
       }
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(null);
-      saveState(); closeModal('modalAddStock');
+      closeModal('modalAddStock');
+      syncStockMaterialLabels();
+      renderStockCompareTable();
+      renderDailyReceiveList();
+      if (typeof updateKPIs === 'function') updateKPIs();
+      if (!wasKnownCode && typeof renderCableDropdowns === 'function') renderCableDropdowns();
+      scheduleStockPersist(0);
+      if (photoUploading && modalPhotoUrl) {
+        uploadStockPhotoInBackground(targetId, modalPhotoUrl, { date, cableCode: code, lotId: lotForUpload, materialType });
+      }
     }
     function openAddCableTypeModal() {
       document.getElementById('editCableTypeId').value = '';
@@ -1256,7 +1278,86 @@
       renderStock();
     }
 
-    async function quickAddDailyCableReceive(e) {
+    window._stockPhotoCache = window._stockPhotoCache || {};
+    window._stockPhotoUploading = window._stockPhotoUploading || new Set();
+    let _lastJustAddedStockId = null;
+    let _stockPersistTimer = null;
+    let _stockPersistPending = false;
+    let _lastWoBomPickerSig = '';
+
+    function flushStockPersist() {
+      if (_stockPersistTimer) {
+        clearTimeout(_stockPersistTimer);
+        _stockPersistTimer = null;
+      }
+      if (!_stockPersistPending) return;
+      _stockPersistPending = false;
+      saveState(true);
+    }
+
+    function scheduleStockPersist(delayMs = 0) {
+      _stockPersistPending = true;
+      if (_stockPersistTimer) clearTimeout(_stockPersistTimer);
+      requestAnimationFrame(() => {
+        _stockPersistTimer = setTimeout(flushStockPersist, delayMs);
+      });
+    }
+
+    window.addEventListener('beforeunload', () => {
+      if (_stockPersistPending) flushStockPersist();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && _stockPersistPending) flushStockPersist();
+    });
+
+    function buildStockPhotoButtonInner(item) {
+      const thumbSrc = item.photoUrl
+        ? getCloudinaryThumbUrl(item.photoUrl)
+        : (window._stockPhotoCache && window._stockPhotoCache[item.id] ? window._stockPhotoCache[item.id] : '');
+      const isUploading = Boolean(window._stockPhotoUploading && window._stockPhotoUploading.has(item.id));
+      if (thumbSrc) {
+        return `<img src="${escapeHtml(thumbSrc)}" alt="" class="w-5 h-5 rounded object-cover" loading="lazy" /><span>${isUploading ? '⏳ Đang lên mây' : 'Ảnh'}</span>`;
+      }
+      return isUploading ? '⏳ Đang lên mây' : '📷 Ảnh';
+    }
+
+    function patchStockCardPhotoButton(stockId) {
+      const btn = document.querySelector(`[data-stock-photo-btn="${stockId}"]`);
+      if (!btn) return;
+      const item = (AppState.stock || []).find(s => s.id === stockId);
+      if (!item) return;
+      const hasThumb = Boolean(item.photoUrl || (window._stockPhotoCache && window._stockPhotoCache[stockId]));
+      btn.className = hasThumb
+        ? 'inline-flex items-center gap-1 pr-2 pl-0.5 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors'
+        : 'px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors';
+      btn.innerHTML = buildStockPhotoButtonInner(item);
+    }
+
+    function uploadStockPhotoInBackground(stockId, dataUrl, meta = {}) {
+      if (!stockId || !dataUrl) return;
+      window._stockPhotoCache[stockId] = dataUrl;
+      window._stockPhotoUploading.add(stockId);
+      saveStockPhoto(stockId, dataUrl, meta)
+        .then(res => {
+          window._stockPhotoUploading.delete(stockId);
+          const idx = (AppState.stock || []).findIndex(s => s.id === stockId);
+          if (idx === -1) return; // item was deleted before upload finished
+          if (res?.photoUrl) {
+            AppState.stock[idx].photoUrl = res.photoUrl;
+            AppState.stock[idx].photoPublicId = res.photoPublicId || '';
+            AppState.stock[idx].hasPhoto = true;
+            scheduleStockPersist(150);
+          }
+          patchStockCardPhotoButton(stockId);
+        })
+        .catch(err => {
+          console.warn('Lỗi upload ảnh nền:', err);
+          window._stockPhotoUploading.delete(stockId);
+          patchStockCardPhotoButton(stockId);
+        });
+    }
+
+    function quickAddDailyCableReceive(e) {
       if (e && e.preventDefault) e.preventDefault();
       const materialType = getCurrentStockMaterial();
       const isFanout = materialType === 'fanout';
@@ -1281,15 +1382,13 @@
       const lot = `${isFanout ? 'FO' : 'NHAN'}-${ddmm}-${Math.floor(100 + Math.random() * 900)}`;
 
       const newId = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
-      const hasPhoto = Boolean(_quickReceivePhotoDataUrl);
-      let photoUrl = '';
-      let photoPublicId = '';
+      const photoDataUrl = _quickReceivePhotoDataUrl;
+      const hasPhoto = Boolean(photoDataUrl);
+      const wasKnownCode = getKnownMaterialCodes(materialType).some(c => c.code.toLowerCase() === code.toLowerCase());
+
       if (hasPhoto) {
-        const res = await saveStockPhoto(newId, _quickReceivePhotoDataUrl, { date, cableCode: code, lotId: lot, materialType });
-        if (res?.photoUrl) {
-          photoUrl = res.photoUrl;
-          photoPublicId = res.photoPublicId || '';
-        }
+        window._stockPhotoCache[newId] = photoDataUrl;
+        window._stockPhotoUploading.add(newId);
       }
 
       if (!Array.isArray(AppState.stock)) AppState.stock = [];
@@ -1309,9 +1408,12 @@
         createdByName,
         note: note || '',
         hasPhoto,
-        photoUrl,
-        photoPublicId
+        photoUrl: '',
+        photoPublicId: ''
       });
+
+      _lastJustAddedStockId = newId;
+      setTimeout(() => { if (_lastJustAddedStockId === newId) _lastJustAddedStockId = null; }, 650);
 
       const dateEl = document.getElementById('quickReceiveDate');
       const cableEl = document.getElementById('quickReceiveCable');
@@ -1326,8 +1428,19 @@
       clearQuickReceivePhoto();
       closeAllCableCombos();
 
-      saveState();
-      showToast(`Đã ghi nhận +${meters.toLocaleString()}m ${isFanout ? 'Fanout' : 'cáp'} ${code}${photoUrl ? ' (đã lên Cloudinary ☁️)' : (hasPhoto ? ' (kèm ảnh 📷)' : '')}`, isFanout ? '🔌' : '🚚');
+      // Cập nhật giao diện tức thì (optimistic UI)
+      syncStockMaterialLabels();
+      renderStockCompareTable();
+      renderDailyReceiveList();
+      if (typeof updateKPIs === 'function') updateKPIs();
+      if (!wasKnownCode && typeof renderCableDropdowns === 'function') renderCableDropdowns();
+      showToast(`Đã ghi nhận +${meters.toLocaleString()}m ${isFanout ? 'Fanout' : 'cáp'} ${code}${hasPhoto ? ' (đang tải ảnh lên mây...)' : ''}`, isFanout ? '🔌' : '🚚');
+
+      // Lưu localStorage + Firestore sau khi khung hình đã vẽ xong
+      scheduleStockPersist(0);
+      if (hasPhoto) {
+        uploadStockPhotoInBackground(newId, photoDataUrl, { date, cableCode: code, lotId: lot, materialType });
+      }
     }
 
     let _woBomInputMode = 'select';
@@ -1384,6 +1497,9 @@
       const kw = (document.getElementById('bomWoSearch')?.value || '').trim().toLowerCase();
       const prevVal = sel.value;
       const allWos = Array.isArray(AppState.wos) ? AppState.wos : [];
+      const sig = `${kw}|${allWos.length}|${allWos[0]?.id || ''}:${allWos[0]?.totalMeters || ''}|${allWos[allWos.length - 1]?.id || ''}`;
+      if (sel.options.length > 0 && sig === _lastWoBomPickerSig) return;
+      _lastWoBomPickerSig = sig;
       const filtered = kw
         ? allWos.filter(w => {
             const hay = `${w.woNumber || ''} ${w.pn || ''} ${w.cableCode || ''} ${w.customer || ''} ${w.desc || ''}`.toLowerCase();
@@ -1713,10 +1829,16 @@
         if (!groups.has(d)) groups.set(d, []);
         groups.get(d).push(item);
       });
+      const prevScrollTop = container.scrollTop;
       const sortedDates = Array.from(groups.keys()).sort((a, b) => b.localeCompare(a));
 
       container.innerHTML = sortedDates.map(dateKey => {
-        const dayItems = [...groups.get(dateKey)].sort((a, b) => String(b.receivedAt || b.id || '').localeCompare(String(a.receivedAt || a.id || '')));
+        const dayItems = [...groups.get(dateKey)].sort((a, b) => {
+          const ra = String(a.receivedAt || a.date || '');
+          const rb = String(b.receivedAt || b.date || '');
+          if (rb !== ra) return rb.localeCompare(ra);
+          return String(b.id || '').localeCompare(String(a.id || ''));
+        });
         const dayTotal = Math.round(dayItems.reduce((sum, x) => sum + Number(x.totalMeters || 0), 0) * 10) / 10;
         const label = dateKey === '0000-00-00' ? 'Chưa rõ ngày' : formatStockDateVN(dateKey);
         const isToday = dateKey === todayISO;
@@ -1726,8 +1848,13 @@
           const timeHM = extractTimeOnly(item.receivedAt || item.date);
           const canModify = canModifyStockItem(item);
           const isMine = Boolean(item.createdBy && AppState.currentUser?.username && String(item.createdBy).toLowerCase() === String(AppState.currentUser.username).toLowerCase());
+          const isNew = Boolean(_lastJustAddedStockId && item.id === _lastJustAddedStockId);
+          const hasThumb = Boolean(item.photoUrl || (window._stockPhotoCache && window._stockPhotoCache[item.id]));
+          const photoBtnCls = hasThumb
+            ? 'inline-flex items-center gap-1 pr-2 pl-0.5 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors'
+            : 'px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors';
           return `
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/80 dark:bg-slate-900/50 text-xs">
+          <div data-stock-card="${escapeHtml(item.id)}" class="${isNew ? 'stock-card-enter ' : ''}flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/80 dark:bg-slate-900/50 text-xs">
             <div class="min-w-0 flex-1 space-y-1">
               <div class="flex flex-wrap items-center gap-1.5">
                 ${timeHM ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono font-bold text-[10px]">🕒 ${escapeHtml(timeHM)}</span>` : ''}
@@ -1741,9 +1868,7 @@
             </div>
             <div class="flex items-center justify-between sm:justify-end gap-2 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-200/50 dark:border-slate-700/50 shrink-0">
               <div class="flex items-center gap-1.5">
-                ${(item.hasPhoto || item.photoUrl) ? (item.photoUrl
-                  ? `<button type="button" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="inline-flex items-center gap-1 pr-2 pl-0.5 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors" title="Xem ảnh nhận cáp (Cloudinary)"><img src="${escapeHtml(getCloudinaryThumbUrl(item.photoUrl))}" alt="" class="w-5 h-5 rounded object-cover" loading="lazy" /><span>Ảnh</span></button>`
-                  : `<button type="button" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors" title="Xem ảnh nhận cáp">📷 Ảnh</button>`) : ''}
+                ${(item.hasPhoto || item.photoUrl) ? `<button type="button" data-stock-photo-btn="${escapeHtml(item.id)}" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="${photoBtnCls}" title="Xem ảnh nhận ${isFanout ? 'Fanout' : 'cáp'}">${buildStockPhotoButtonInner(item)}</button>` : ''}
                 <span class="font-mono font-extrabold text-emerald-600 dark:text-emerald-400 text-sm sm:text-xs">+${Number(item.totalMeters || 0).toLocaleString()} m</span>
               </div>
               <div class="flex items-center gap-1">
@@ -1767,6 +1892,7 @@
           </div>
         `;
       }).join('');
+      container.scrollTop = _lastJustAddedStockId ? 0 : prevScrollTop;
     }
 
     function renderWoBomListTable() {

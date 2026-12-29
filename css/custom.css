@@ -702,3 +702,22 @@
       transform: scale(0.96);
     }
 
+    /* SMOOTH STOCK RECEIPT CARD ENTRANCE */
+    @keyframes stockCardEnter {
+      from {
+        opacity: 0;
+        transform: translate3d(0, -6px, 0) scale(0.985);
+      }
+      to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+    }
+    .stock-card-enter {
+      animation: stockCardEnter 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #dailyReceiveList {
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+
