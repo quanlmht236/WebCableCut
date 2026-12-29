@@ -307,6 +307,20 @@
     if (!Array.isArray(AppState.staffList) || AppState.staffList.length === 0) {
       AppState.staffList = JSON.parse(JSON.stringify(window.DEFAULT_STAFF_LIST || []));
     }
+    AppState.staffList.forEach(m => {
+      if (!m || !m.code) return;
+      const code = String(m.code).trim().toUpperCase();
+      const curName = String(m.name || '').trim();
+      if (code === 'AF1156' && curName === 'Nguyễn Thanh Toàn') m.name = 'Toàn Nguyễn';
+      if (code === 'AF0345' && curName === 'Trần Hoàng Phương') m.name = 'Phương Trần';
+    });
+    // Đưa AF0820 (Ngô Minh Quân) lên đầu nhóm 'Cắt cáp' nếu đang đứng sau
+    const firstCatCapIdx = AppState.staffList.findIndex(m => m && m.group === 'Cắt cáp');
+    const quanIdx = AppState.staffList.findIndex(m => m && String(m.code || '').trim().toUpperCase() === 'AF0820' && m.group === 'Cắt cáp');
+    if (firstCatCapIdx >= 0 && quanIdx > firstCatCapIdx) {
+      const [quan] = AppState.staffList.splice(quanIdx, 1);
+      AppState.staffList.splice(firstCatCapIdx, 0, quan);
+    }
     return AppState.staffList;
   }
 
@@ -1097,10 +1111,18 @@
     if (staff.length === 0) {
       bodyHtml = `<tr><td colspan="${dates.length + 3}" class="text-center py-8 text-xs text-slate-400">Không có nhân viên phù hợp bộ lọc.</td></tr>`;
     } else {
-      groupOrder.forEach(groupName => {
+      groupOrder.forEach((groupName, gIdx) => {
         const members = staff.filter(m => m.group === groupName);
         const leader = getLineLeaderForGroup(groupName, allStaff);
         const hasLeader = Boolean(leader && members.some(m => m.id === leader.id));
+        const prevGroupHasLeader = gIdx > 0 ? Boolean(getLineLeaderForGroup(groupOrder[gIdx - 1], allStaff)) : true;
+        if (gIdx > 0 && !prevGroupHasLeader && hasLeader) {
+          bodyHtml += `
+            <tr aria-hidden="true" class="bg-slate-200/45 dark:bg-slate-950/60 border-y border-slate-300/60 dark:border-slate-700/70">
+              <td colspan="${dates.length + 3}" class="h-3.5 p-0"></td>
+            </tr>
+          `;
+        }
         const isExpanded = Boolean(kw) || !hasLeader || _expandedRosterGroups.has(groupName);
         const orderedMembers = hasLeader
           ? [leader, ...members.filter(m => m.id !== leader.id)]
@@ -1208,7 +1230,7 @@
         <tr class="border-t border-slate-200/80 dark:border-slate-700/80 bg-slate-50/90 dark:bg-slate-900/80">
           <td colspan="2" class="sticky left-0 z-10 bg-slate-50/95 dark:bg-slate-900/95 px-3 py-1.5 text-[11px] font-bold border-r border-slate-200 dark:border-slate-700">
             <span class="inline-block px-1.5 py-0.5 rounded border text-[10px] font-mono mr-1.5 ${info.cellCls}">${info.short}</span>
-            <span>Quân số ${info.label}</span>
+            <span>Sỉ số ${info.label}</span>
           </td>
           ${cells}
           <td class="border-l border-slate-200 dark:border-slate-700"></td>
