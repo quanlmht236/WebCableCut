@@ -1212,7 +1212,7 @@
           bodyHtml += `
             <tr onclick="toggleRosterGroupExpand('${escapedGroupJs}')" class="bg-slate-100/90 dark:bg-slate-800/80 hover:bg-amber-50/70 dark:hover:bg-slate-700/70 cursor-pointer transition-colors">
               <td colspan="${dates.length + 3}" class="px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="sticky left-3 inline-flex flex-wrap items-center gap-2">
                   <span>🏷️ ${escapeHtml(groupName)}</span>
                   <span class="font-normal text-slate-400">(${orderedMembers.length} người · 👑 Leader: <b class="text-amber-700 dark:text-amber-300" title="${escapeHtml(leader.name)}">${escapeHtml(leaderDisplayName)}</b>)</span>
                   <span class="px-1.5 py-0.5 rounded bg-white/90 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">${isExpanded ? '▼ Ẩn ' + otherCount + ' NV' : '▶ Xem ' + otherCount + ' NV'}</span>
@@ -1225,7 +1225,10 @@
           bodyHtml += `
             <tr class="bg-slate-100/80 dark:bg-slate-800/70">
               <td colspan="${dates.length + 3}" class="px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
-                🏷️ ${escapeHtml(groupName)} <span class="font-normal text-slate-400">(${members.length} người)</span>
+                <div class="sticky left-3 inline-flex items-center gap-1.5">
+                  <span>🏷️ ${escapeHtml(groupName)}</span>
+                  <span class="font-normal text-slate-400">(${members.length} người)</span>
+                </div>
               </td>
             </tr>
           `;
@@ -1280,13 +1283,13 @@
                     : ''));
           bodyHtml += `
             <tr class="${showCrown ? 'bg-amber-50/35 dark:bg-amber-950/15' : ''} hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800/70 ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
-              <td class="sticky left-0 z-10 ${stickyBg} px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70">
+              <td class="sm:sticky sm:left-0 z-10 ${stickyBg} px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70 min-w-[92px] w-[92px] max-w-[92px]">
                 <div class="flex items-center justify-between gap-1.5">
                   <span>${isSubRow ? '<span class="text-slate-300 dark:text-slate-600 mr-0.5">↳</span>' : ''}${escapeHtml(m.code)}</span>
                   ${canEdit ? `<button type="button" onclick="openStaffEditorModal('${escapeHtml(m.id)}')" class="text-slate-400 hover:text-blue-600 text-[10px] cursor-pointer" title="Sửa nhân viên / Leader">✏️</button>` : ''}
                 </div>
               </td>
-              <td class="sticky left-[74px] z-10 ${stickyBg} px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)]">
+              <td class="sticky left-0 sm:left-[92px] z-10 ${stickyBg} px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)] max-w-[165px] sm:max-w-none">
                 <div class="flex items-center justify-between gap-2">
                   <div class="min-w-0">
                     <span class="truncate max-w-[130px] sm:max-w-[230px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : (isCatCapLead ? ' (Operations & Coordination)' : '')}">${roleIcon}<span class="truncate">${escapeHtml(displayName)}</span></span>
@@ -1346,8 +1349,8 @@
       <table class="w-full text-left border-collapse text-xs">
         <thead class="bg-slate-50 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 sticky top-0 z-20">
           <tr>
-            <th class="sticky left-0 z-30 bg-slate-50 dark:bg-slate-900 px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[74px] w-[74px]">Mã NV</th>
-            <th class="sticky left-[74px] z-30 bg-slate-50 dark:bg-slate-900 px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[165px]">Họ Tên</th>
+            <th class="sm:sticky sm:left-0 z-20 sm:z-30 bg-slate-50 dark:bg-slate-900 px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[92px] w-[92px] max-w-[92px]">Mã NV</th>
+            <th class="sticky left-0 sm:left-[92px] z-30 bg-slate-50 dark:bg-slate-900 px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[165px]">Họ Tên</th>
             ${headDaysHtml}
             <th class="px-2 py-2.5 text-center border-b border-l border-slate-200 dark:border-slate-700 min-w-[68px]">Công/OT</th>
           </tr>

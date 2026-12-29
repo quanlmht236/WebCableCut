@@ -671,7 +671,6 @@
 
     /* SMOOTH GPU-ONLY ROSTER INTERACTIONS */
     #rosterTableContainer {
-      overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
     }
     .roster-cell-btn {
@@ -717,7 +716,6 @@
       animation: stockCardEnter 220ms cubic-bezier(0.16, 1, 0.3, 1);
     }
     #dailyReceiveList {
-      overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
     }
 
