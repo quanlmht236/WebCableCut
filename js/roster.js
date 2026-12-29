@@ -57,6 +57,65 @@
   let _rosterRowSumMap = new Map();
   let _rosterColSumMap = new Map();
   let _rosterGrandOtEl = null;
+  let _expandedRosterGroups = new Set(); // Mặc định rỗng -> thu gọn, chỉ hiện Leader của các line có Leader
+
+  function getLineLeaderForGroup(groupName, allStaff = getStaffList()) {
+    const members = allStaff.filter(m => m.group === groupName);
+    if (members.length === 0) return null;
+    const explicit = members.find(m => m.isLeader === true);
+    if (explicit) return explicit;
+    // Dữ liệu Firestore cũ chưa có cờ isLeader: tự lấy người đầu tiên của các line có >= 4 NV (Cắt cáp 4, 5, 6)
+    const hasAnyFlag = members.some(m => typeof m.isLeader === 'boolean');
+    if (!hasAnyFlag && members.length >= 4) return members[0];
+    return null;
+  }
+
+  function getLeaderTargetCodesForStaff(staffCode) {
+    const allStaff = getStaffList();
+    const member = allStaff.find(m => m.code === staffCode);
+    if (!member) return { isLeader: false, group: '', codes: [staffCode] };
+    const leader = getLineLeaderForGroup(member.group, allStaff);
+    if (leader && leader.code === staffCode) {
+      const codes = allStaff.filter(m => m.group === member.group).map(m => m.code);
+      return { isLeader: true, group: member.group, codes };
+    }
+    return { isLeader: false, group: member.group, codes: [staffCode] };
+  }
+
+  function toggleRosterGroupExpand(groupName) {
+    if (_expandedRosterGroups.has(groupName)) _expandedRosterGroups.delete(groupName);
+    else _expandedRosterGroups.add(groupName);
+    renderRoster();
+  }
+
+  function toggleAllRosterGroupsExpand() {
+    const allStaff = getStaffList();
+    const leaderGroups = Array.from(new Set(allStaff.map(m => m.group).filter(Boolean)))
+      .filter(g => Boolean(getLineLeaderForGroup(g, allStaff)));
+    const allExpanded = leaderGroups.length > 0 && leaderGroups.every(g => _expandedRosterGroups.has(g));
+    if (allExpanded) _expandedRosterGroups.clear();
+    else leaderGroups.forEach(g => _expandedRosterGroups.add(g));
+    renderRoster();
+  }
+
+  function setGroupLeader(staffId) {
+    if (!isRosterAdmin()) return;
+    const list = getStaffList();
+    const target = list.find(m => m.id === staffId);
+    if (!target) return;
+    list.forEach(m => {
+      if (m.group === target.group) {
+        m.isLeader = m.id === target.id;
+      }
+    });
+    if (_rosterSaveTimer) {
+      clearTimeout(_rosterSaveTimer);
+      _rosterSaveTimer = null;
+    }
+    _rosterSavePending = false;
+    saveState();
+    showToast(`👑 Đã chọn ${target.name} (${target.code}) làm Leader của ${target.group}!`, '👑');
+  }
 
   function flushRosterSave() {
     if (_rosterSaveTimer) {
@@ -446,6 +505,26 @@
       });
       grandOtTd.textContent = `${Math.round(grand * 10) / 10}h`;
     }
+    // Cập nhật badge số NV khác ca so với Leader của từng line
+    const allStaffForDiff = getStaffList();
+    document.querySelectorAll('[data-roster-diffbadge]').forEach(el => {
+      const gName = el.getAttribute('data-roster-diffbadge');
+      const leader = getLineLeaderForGroup(gName, allStaffForDiff);
+      if (!leader) {
+        el.textContent = '';
+        el.classList.add('hidden');
+        return;
+      }
+      const others = allStaffForDiff.filter(m => m.group === gName && m.id !== leader.id);
+      const diffCount = others.filter(o => dates.some(d => getRosterShift(d.iso, o.code) !== getRosterShift(d.iso, leader.code))).length;
+      if (diffCount > 0) {
+        el.textContent = `· ${diffCount} NV khác ca`;
+        el.classList.remove('hidden');
+      } else {
+        el.textContent = '';
+        el.classList.add('hidden');
+      }
+    });
     updateRosterKpisAndTotals();
   }
 
@@ -487,14 +566,17 @@
       next = (curShift === rosterActiveBrush && curOt === 0) ? '' : formatRosterCell(rosterActiveBrush, 0);
     }
 
-    setRosterShiftValue(dateISO, staffCode, next);
-    patchRosterCellOnly(dateISO, staffCode);
+    const { codes } = getLeaderTargetCodesForStaff(staffCode);
+    codes.forEach(code => {
+      setRosterShiftValue(dateISO, code, next);
+      patchRosterCellOnly(dateISO, code);
+    });
     if (deferSave) {
       _paintDirty = true;
-      _paintTouchedStaff.add(staffCode);
+      codes.forEach(c => _paintTouchedStaff.add(c));
       _paintTouchedDates.add(dateISO);
     } else {
-      refreshRosterSummaries([staffCode], [dateISO]);
+      refreshRosterSummaries(codes, [dateISO]);
       scheduleRosterSave();
     }
   }
@@ -549,23 +631,29 @@
       shift = rosterActiveBrush;
     }
 
+    const { isLeader, group, codes } = getLeaderTargetCodesForStaff(staffCode);
     const touchedDates = [];
     dates.forEach(d => {
       const dayMode = targetMap.get(d.dow);
       if (!dayMode) return;
       const nextVal = computeCellForDayMode(dayMode, shift, defaultOt, getRosterShift(d.iso, staffCode));
-      setRosterShiftValue(d.iso, staffCode, nextVal);
-      patchRosterCellOnly(d.iso, staffCode);
+      codes.forEach(code => {
+        setRosterShiftValue(d.iso, code, nextVal);
+        patchRosterCellOnly(d.iso, code);
+      });
       touchedDates.push(d.iso);
     });
     if (touchedDates.length > 0) {
-      refreshRosterSummaries([staffCode], touchedDates);
+      refreshRosterSummaries(codes, touchedDates);
       scheduleRosterSave();
     }
+    const targetText = (isLeader && codes.length > 1)
+      ? `Leader & cả tổ ${group} (${codes.length} NV)`
+      : staffCode;
     if (shift === 'KEEP_OT') {
-      showToast(`Đã gắn +${defaultOt}h OT cho ${staffCode} theo các ngày đã chọn`, '⚡');
+      showToast(`Đã gắn +${defaultOt}h OT cho ${targetText} theo các ngày đã chọn`, '⚡');
     } else {
-      showToast(`Đã điền ${shift ? (SHIFT_MAP[shift]?.label || shift) : 'Xóa trống'} cho ${staffCode}`, '✓');
+      showToast(`Đã điền ${shift ? (SHIFT_MAP[shift]?.label || shift) : 'Xóa trống'} cho ${targetText}`, '✓');
     }
   }
 
@@ -890,10 +978,21 @@
     if (btnM) btnM.className = rosterViewMode === 'month' ? activeTabCls : idleTabCls;
 
     const staff = getFilteredStaff();
+    const allStaff = getStaffList();
+    const kw = (document.getElementById('rosterSearchInput')?.value || '').trim();
     const badgeEl = document.getElementById('badgeRosterCount');
-    if (badgeEl) badgeEl.textContent = `${getStaffList().length} NV`;
+    if (badgeEl) badgeEl.textContent = `${allStaff.length} NV`;
 
-    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${admin ? 1 : 0}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}`).join(',')}`;
+    const leaderGroupsAll = Array.from(new Set(allStaff.map(m => m.group).filter(Boolean)))
+      .filter(g => Boolean(getLineLeaderForGroup(g, allStaff)));
+    const allLeaderGroupsExpanded = leaderGroupsAll.length > 0 && leaderGroupsAll.every(g => _expandedRosterGroups.has(g));
+    const btnExpandAll = document.getElementById('btnRosterToggleExpandAll');
+    if (btnExpandAll) {
+      btnExpandAll.textContent = allLeaderGroupsExpanded ? '👑 Chỉ hiện Leader' : '👥 Hiện tất cả NV';
+    }
+
+    const expandedKey = Array.from(_expandedRosterGroups).sort().join(',');
+    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${admin ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
     // Fast path: cập nhật in-place các ô thay đổi, không dựng lại cả bảng / không nhảy cuộn
     if (container.firstElementChild && structureKey === _lastRenderedStructureKey && _rosterCellBtnMap.size > 0) {
       const changedStaff = new Set();
@@ -940,14 +1039,44 @@
     } else {
       groupOrder.forEach(groupName => {
         const members = staff.filter(m => m.group === groupName);
-        bodyHtml += `
-          <tr class="bg-slate-100/80 dark:bg-slate-800/70">
-            <td colspan="${dates.length + 3}" class="px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
-              🏷️ ${escapeHtml(groupName)} <span class="font-normal text-slate-400">(${members.length} người)</span>
-            </td>
-          </tr>
-        `;
-        members.forEach(m => {
+        const leader = getLineLeaderForGroup(groupName, allStaff);
+        const hasLeader = Boolean(leader && members.some(m => m.id === leader.id));
+        const isExpanded = Boolean(kw) || !hasLeader || _expandedRosterGroups.has(groupName);
+        const orderedMembers = hasLeader
+          ? [leader, ...members.filter(m => m.id !== leader.id)]
+          : members;
+        const visibleMembers = isExpanded ? orderedMembers : [leader];
+        const otherCount = Math.max(0, orderedMembers.length - 1);
+        const diffCount = hasLeader
+          ? orderedMembers.slice(1).filter(o => dates.some(d => getRosterShift(d.iso, o.code) !== getRosterShift(d.iso, leader.code))).length
+          : 0;
+        const escapedGroupJs = escapeHtml(groupName).replace(/'/g, '&#39;');
+
+        if (hasLeader) {
+          bodyHtml += `
+            <tr onclick="toggleRosterGroupExpand('${escapedGroupJs}')" class="bg-slate-100/90 dark:bg-slate-800/80 hover:bg-amber-50/70 dark:hover:bg-slate-700/70 cursor-pointer transition-colors">
+              <td colspan="${dates.length + 3}" class="px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span>🏷️ ${escapeHtml(groupName)}</span>
+                  <span class="font-normal text-slate-400">(${orderedMembers.length} người · 👑 Leader: <b class="text-amber-700 dark:text-amber-300">${escapeHtml(leader.name)}</b>)</span>
+                  <span class="px-1.5 py-0.5 rounded bg-white/90 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">${isExpanded ? '▼ Ẩn ' + otherCount + ' NV' : '▶ Xem ' + otherCount + ' NV'}</span>
+                  <span data-roster-diffbadge="${escapeHtml(groupName)}" class="${diffCount > 0 ? '' : 'hidden'} text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200">${diffCount > 0 ? `· ${diffCount} NV khác ca` : ''}</span>
+                </div>
+              </td>
+            </tr>
+          `;
+        } else {
+          bodyHtml += `
+            <tr class="bg-slate-100/80 dark:bg-slate-800/70">
+              <td colspan="${dates.length + 3}" class="px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
+                🏷️ ${escapeHtml(groupName)} <span class="font-normal text-slate-400">(${members.length} người)</span>
+              </td>
+            </tr>
+          `;
+        }
+        visibleMembers.forEach(m => {
+          const isLeaderRow = Boolean(hasLeader && m.id === leader.id);
+          const isSubRow = Boolean(hasLeader && m.id !== leader.id);
           let workDays = 0;
           let totalOt = 0;
           const cellsHtml = dates.map(d => {
@@ -958,7 +1087,7 @@
             const info = sc ? SHIFT_MAP[sc] : null;
             const clickAttr = admin ? `onmousedown="onRosterCellMouseDown(event, '${d.iso}', '${escapeHtml(m.code)}')" onmouseenter="onRosterCellMouseEnter('${d.iso}', '${escapeHtml(m.code)}')" onclick="onRosterCellClick('${d.iso}', '${escapeHtml(m.code)}')"` : '';
             const sunBg = !info && d.isSunday ? 'bg-rose-50/40 dark:bg-rose-950/15' : '';
-            const baseTitle = `${m.name} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}`;
+            const baseTitle = `${m.name}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : ''} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}`;
             const fullTitle = `${baseTitle}${info ? ' • ' + info.label : ''}${ot > 0 ? ' • Tăng ca +' + ot + 'h' : ''}`;
             return `
               <td class="p-1 text-center border-l border-slate-100 dark:border-slate-800/80 ${d.isToday ? 'bg-blue-50/40 dark:bg-sky-950/20' : sunBg}">
@@ -970,18 +1099,31 @@
           const curUserName = (AppState.currentUser?.name || '').toLowerCase();
           const isMe = curUserName && m.name.toLowerCase() === curUserName;
           const otRounded = Math.round(totalOt * 10) / 10;
+          const stickyBg = isLeaderRow
+            ? 'bg-amber-50/95 dark:bg-slate-900/95'
+            : 'bg-white/95 dark:bg-slate-900/95';
+          const rowActionsHtml = isLeaderRow
+            ? `<div class="inline-flex items-center gap-1 shrink-0">
+                <button type="button" onclick="toggleRosterGroupExpand('${escapedGroupJs}')" class="px-1.5 py-0.5 rounded bg-amber-100/90 dark:bg-amber-900/50 hover:bg-amber-200 text-[9px] font-bold text-amber-800 dark:text-amber-200 cursor-pointer" title="${isExpanded ? 'Thu gọn danh sách NV' : 'Mở xem để chỉnh lẻ nhân viên'}">${isExpanded ? '▼ Ẩn' : `▶ +${otherCount} NV`}</button>
+                ${admin ? `<button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer" title="Điền nhanh cho Leader & cả tổ ${escapeHtml(groupName)}">Điền</button><button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Đồng bộ lại lịch Leader cho toàn bộ tổ ${escapeHtml(groupName)}">Đồng bộ</button>` : ''}
+              </div>`
+            : (admin ? `<div class="inline-flex items-center gap-1 shrink-0">
+                ${isSubRow ? `<button type="button" onclick="setGroupLeader('${escapeHtml(m.id)}')" class="px-1 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 text-[9px] text-amber-700 dark:text-amber-300 cursor-pointer" title="Đặt ${escapeHtml(m.name)} làm Leader của ${escapeHtml(groupName)}">👑</button>` : ''}
+                <button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-500 dark:text-slate-300 cursor-pointer" title="Điền nhanh theo cọ và các thứ đang chọn">Điền</button>
+                ${!isSubRow ? `<button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Copy nguyên lịch tuần/tháng của người này cho cả tổ ${escapeHtml(m.group)}">Copy→Tổ</button>` : ''}
+              </div>` : '');
           bodyHtml += `
-            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800/70 ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
-              <td class="sticky left-0 z-10 bg-white/95 dark:bg-slate-900/95 px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70">
+            <tr class="${isLeaderRow ? 'bg-amber-50/35 dark:bg-amber-950/15' : ''} hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800/70 ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
+              <td class="sticky left-0 z-10 ${stickyBg} px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70">
                 <div class="flex items-center justify-between gap-1.5">
-                  <span>${escapeHtml(m.code)}</span>
-                  ${admin ? `<button type="button" onclick="openStaffEditorModal('${escapeHtml(m.id)}')" class="text-slate-400 hover:text-blue-600 text-[10px] cursor-pointer" title="Sửa nhân viên">✏️</button>` : ''}
+                  <span>${isSubRow ? '<span class="text-slate-300 dark:text-slate-600 mr-0.5">↳</span>' : ''}${escapeHtml(m.code)}</span>
+                  ${admin ? `<button type="button" onclick="openStaffEditorModal('${escapeHtml(m.id)}')" class="text-slate-400 hover:text-blue-600 text-[10px] cursor-pointer" title="Sửa nhân viên / Leader">✏️</button>` : ''}
                 </div>
               </td>
-              <td class="sticky left-[74px] z-10 bg-white/95 dark:bg-slate-900/95 px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)]">
+              <td class="sticky left-[74px] z-10 ${stickyBg} px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="truncate max-w-[130px] sm:max-w-[175px]" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</span>
-                  ${admin ? `<div class="inline-flex items-center gap-1 shrink-0"><button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-500 dark:text-slate-300 cursor-pointer" title="Điền nhanh theo cọ và các thứ đang chọn">Điền</button><button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Copy nguyên lịch tuần/tháng của người này cho cả tổ ${escapeHtml(m.group)}">Copy→Tổ</button></div>` : ''}
+                  <span class="truncate max-w-[130px] sm:max-w-[190px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : ''}">${isLeaderRow ? '<span class="text-[11px]" title="Line Leader">👑</span>' : ''}<span class="truncate">${escapeHtml(m.name)}</span></span>
+                  ${rowActionsHtml}
                 </div>
               </td>
               ${cellsHtml}
@@ -1073,6 +1215,7 @@
     const titleEl = document.getElementById('modalStaffTitle');
     const delBtn = document.getElementById('btnDeleteStaff');
 
+    const leaderEl = document.getElementById('inputStaffIsLeader');
     if (staffId) {
       const m = getStaffList().find(x => x.id === staffId);
       if (!m) return;
@@ -1080,6 +1223,8 @@
       if (codeEl) codeEl.value = m.code;
       if (nameEl) nameEl.value = m.name;
       if (groupEl) groupEl.value = m.group;
+      const groupLeader = getLineLeaderForGroup(m.group, getStaffList());
+      if (leaderEl) leaderEl.checked = Boolean(groupLeader && groupLeader.id === m.id);
       if (titleEl) titleEl.textContent = `Sửa Nhân Viên (${m.code})`;
       if (delBtn) delBtn.classList.remove('hidden');
     } else {
@@ -1087,6 +1232,7 @@
       if (codeEl) codeEl.value = '';
       if (nameEl) nameEl.value = '';
       if (groupEl) groupEl.value = 'Cắt cáp 4';
+      if (leaderEl) leaderEl.checked = false;
       if (titleEl) titleEl.textContent = 'Thêm Nhân Viên Mới';
       if (delBtn) delBtn.classList.add('hidden');
     }
@@ -1100,6 +1246,7 @@
     const code = (document.getElementById('inputStaffCode')?.value || '').trim().toUpperCase();
     const name = (document.getElementById('inputStaffName')?.value || '').trim();
     const group = (document.getElementById('inputStaffGroup')?.value || '').trim() || 'Cắt cáp';
+    const isLeaderChecked = Boolean(document.getElementById('inputStaffIsLeader')?.checked);
 
     if (!code || !name) {
       alert('Vui lòng nhập đầy đủ Mã NV và Họ Tên!');
@@ -1107,11 +1254,16 @@
     }
 
     const list = getStaffList();
+    if (isLeaderChecked) {
+      list.forEach(x => {
+        if (x.group === group) x.isLeader = false;
+      });
+    }
     if (id) {
       const idx = list.findIndex(x => x.id === id);
       if (idx >= 0) {
         const oldCode = list[idx].code;
-        list[idx] = { ...list[idx], code, name, group };
+        list[idx] = { ...list[idx], code, name, group, isLeader: isLeaderChecked };
         // Nếu đổi Mã NV, chuyển dữ liệu lịch sang mã mới
         if (oldCode !== code && AppState.staffRoster) {
           Object.values(AppState.staffRoster).forEach(dayMap => {
@@ -1121,15 +1273,15 @@
             }
           });
         }
-        showToast(`Đã cập nhật nhân viên ${code} (${name})`, '✓');
+        showToast(`Đã cập nhật nhân viên ${code} (${name})${isLeaderChecked ? ' · 👑 Leader' : ''}`, '✓');
       }
     } else {
       if (list.some(x => x.code.toUpperCase() === code)) {
         alert(`Mã nhân viên "${code}" đã tồn tại!`);
         return;
       }
-      list.push({ id: 'nv_' + code + '_' + Date.now(), code, name, group });
-      showToast(`Đã thêm nhân viên ${code} — ${name}`, '✓');
+      list.push({ id: 'nv_' + code + '_' + Date.now(), code, name, group, isLeader: isLeaderChecked });
+      showToast(`Đã thêm nhân viên ${code} — ${name}${isLeaderChecked ? ' · 👑 Leader' : ''}`, '✓');
     }
     if (_rosterSaveTimer) {
       clearTimeout(_rosterSaveTimer);
@@ -1165,6 +1317,9 @@
   }
 
   window.renderRoster = renderRoster;
+  window.toggleRosterGroupExpand = toggleRosterGroupExpand;
+  window.toggleAllRosterGroupsExpand = toggleAllRosterGroupsExpand;
+  window.setGroupLeader = setGroupLeader;
   window.onRosterSearchInput = onRosterSearchInput;
   window.flushRosterSave = flushRosterSave;
   window.setRosterViewMode = setRosterViewMode;
