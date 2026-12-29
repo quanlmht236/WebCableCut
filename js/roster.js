@@ -60,6 +60,12 @@
   let _expandedRosterGroups = new Set(); // Mặc định rỗng -> thu gọn, chỉ hiện Leader của các line có Leader
   let rosterEditMode = false; // Mặc định false (Chỉ xem), bấm "✏️ Sửa lịch" mới mở khóa sắp/sửa
 
+  function formatLeaderDisplayName(fullName) {
+    const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length <= 1) return parts[0] || '';
+    return `${parts[parts.length - 1]} ${parts[0]}`;
+  }
+
   function getLineLeaderForGroup(groupName, allStaff = getStaffList()) {
     const members = allStaff.filter(m => m.group === groupName);
     if (members.length === 0) return null;
@@ -115,7 +121,7 @@
     }
     _rosterSavePending = false;
     saveState();
-    showToast(`👑 Đã chọn ${target.name} (${target.code}) làm Leader của ${target.group}!`, '👑');
+    showToast(`👑 Đã chọn ${formatLeaderDisplayName(target.name)} (${target.code}) làm Leader của ${target.group}!`, '👑');
   }
 
   function flushRosterSave() {
@@ -311,8 +317,8 @@
       if (!m || !m.code) return;
       const code = String(m.code).trim().toUpperCase();
       const curName = String(m.name || '').trim();
-      if (code === 'AF1156' && curName === 'Nguyễn Thanh Toàn') m.name = 'Toàn Nguyễn';
-      if (code === 'AF0345' && curName === 'Trần Hoàng Phương') m.name = 'Phương Trần';
+      if (code === 'AF1156' && curName === 'Toàn Nguyễn') m.name = 'Nguyễn Thanh Toàn';
+      if (code === 'AF0345' && curName === 'Phương Trần') m.name = 'Trần Hoàng Phương';
     });
     // Đưa AF0820 (Ngô Minh Quân) lên đầu nhóm 'Cắt cáp' nếu đang đứng sau
     const firstCatCapIdx = AppState.staffList.findIndex(m => m && m.group === 'Cắt cáp');
@@ -1135,12 +1141,13 @@
         const escapedGroupJs = escapeHtml(groupName).replace(/'/g, '&#39;');
 
         if (hasLeader) {
+          const leaderDisplayName = formatLeaderDisplayName(leader.name);
           bodyHtml += `
             <tr onclick="toggleRosterGroupExpand('${escapedGroupJs}')" class="bg-slate-100/90 dark:bg-slate-800/80 hover:bg-amber-50/70 dark:hover:bg-slate-700/70 cursor-pointer transition-colors">
               <td colspan="${dates.length + 3}" class="px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
                 <div class="flex flex-wrap items-center gap-2">
                   <span>🏷️ ${escapeHtml(groupName)}</span>
-                  <span class="font-normal text-slate-400">(${orderedMembers.length} người · 👑 Leader: <b class="text-amber-700 dark:text-amber-300">${escapeHtml(leader.name)}</b>)</span>
+                  <span class="font-normal text-slate-400">(${orderedMembers.length} người · 👑 Leader: <b class="text-amber-700 dark:text-amber-300" title="${escapeHtml(leader.name)}">${escapeHtml(leaderDisplayName)}</b>)</span>
                   <span class="px-1.5 py-0.5 rounded bg-white/90 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">${isExpanded ? '▼ Ẩn ' + otherCount + ' NV' : '▶ Xem ' + otherCount + ' NV'}</span>
                   <span data-roster-diffbadge="${escapeHtml(groupName)}" class="${diffCount > 0 ? '' : 'hidden'} text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200">${diffCount > 0 ? `· ${diffCount} NV khác ca` : ''}</span>
                 </div>
@@ -1194,6 +1201,7 @@
                 <button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-500 dark:text-slate-300 cursor-pointer" title="Điền nhanh theo cọ và các thứ đang chọn">Điền</button>
                 ${!isSubRow ? `<button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Copy nguyên lịch tuần/tháng của người này cho cả tổ ${escapeHtml(m.group)}">Copy→Tổ</button>` : ''}
               </div>` : '');
+          const displayName = isLeaderRow ? formatLeaderDisplayName(m.name) : m.name;
           bodyHtml += `
             <tr class="${isLeaderRow ? 'bg-amber-50/35 dark:bg-amber-950/15' : ''} hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800/70 ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
               <td class="sticky left-0 z-10 ${stickyBg} px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70">
@@ -1204,7 +1212,7 @@
               </td>
               <td class="sticky left-[74px] z-10 ${stickyBg} px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="truncate max-w-[130px] sm:max-w-[190px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : ''}">${isLeaderRow ? '<span class="text-[11px]" title="Line Leader">👑</span>' : ''}<span class="truncate">${escapeHtml(m.name)}</span></span>
+                  <span class="truncate max-w-[130px] sm:max-w-[190px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : ''}">${isLeaderRow ? '<span class="text-[11px]" title="Line Leader">👑</span>' : ''}<span class="truncate">${escapeHtml(displayName)}</span></span>
                   ${rowActionsHtml}
                 </div>
               </td>
