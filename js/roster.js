@@ -319,6 +319,8 @@
       const curName = String(m.name || '').trim();
       if (code === 'AF1156' && curName === 'Toàn Nguyễn') m.name = 'Nguyễn Thanh Toàn';
       if (code === 'AF0345' && curName === 'Phương Trần') m.name = 'Trần Hoàng Phương';
+      if (code === 'AF0820' && !m.position) m.position = 'Cable Cutting Operations & Coordination';
+      if ((code === 'AF3003' || code === 'AF1159') && !m.position) m.position = 'Cable Cutting Calculation Support';
     });
     // Đưa AF0820 (Ngô Minh Quân) lên đầu nhóm 'Cắt cáp' nếu đang đứng sau
     const firstCatCapIdx = AppState.staffList.findIndex(m => m && m.group === 'Cắt cáp');
@@ -1072,7 +1074,7 @@
     }
 
     const expandedKey = Array.from(_expandedRosterGroups).sort().join(',');
-    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${canEdit ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
+    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${canEdit ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.position || ''}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
     // Fast path: cập nhật in-place các ô thay đổi, không dựng lại cả bảng / không nhảy cuộn
     if (container.firstElementChild && structureKey === _lastRenderedStructureKey && _rosterCellBtnMap.size > 0) {
       const changedStaff = new Set();
@@ -1215,7 +1217,10 @@
               </td>
               <td class="sticky left-[74px] z-10 ${stickyBg} px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="truncate max-w-[130px] sm:max-w-[190px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : (isCatCapLead ? ' (Leader)' : '')}">${showCrown ? '<span class="text-[11px]" title="Leader">👑</span>' : ''}<span class="truncate">${escapeHtml(displayName)}</span></span>
+                  <div class="min-w-0">
+                    <span class="truncate max-w-[130px] sm:max-w-[230px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : (isCatCapLead ? ' (Leader)' : '')}">${showCrown ? '<span class="text-[11px]" title="Leader">👑</span>' : ''}<span class="truncate">${escapeHtml(displayName)}</span></span>
+                    ${m.position ? `<div class="text-[10px] font-medium ${isCatCapLead ? 'text-amber-700/90 dark:text-amber-300/85' : 'text-slate-500 dark:text-slate-400'} leading-tight truncate max-w-[155px] sm:max-w-[235px]" title="${escapeHtml(m.position)}">${escapeHtml(m.position)}</div>` : ''}
+                  </div>
                   ${rowActionsHtml}
                 </div>
               </td>
