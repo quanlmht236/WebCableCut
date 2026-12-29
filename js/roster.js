@@ -1119,6 +1119,7 @@
     } else {
       groupOrder.forEach((groupName, gIdx) => {
         const members = staff.filter(m => m.group === groupName);
+        const isCatCapSpecial = groupName === 'Cắt cáp';
         const leader = getLineLeaderForGroup(groupName, allStaff);
         const hasLeader = Boolean(leader && members.some(m => m.id === leader.id));
         const prevGroupHasLeader = gIdx > 0 ? Boolean(getLineLeaderForGroup(groupOrder[gIdx - 1], allStaff)) : true;
@@ -1166,6 +1167,8 @@
         visibleMembers.forEach(m => {
           const isLeaderRow = Boolean(hasLeader && m.id === leader.id);
           const isSubRow = Boolean(hasLeader && m.id !== leader.id);
+          const isCatCapLead = isCatCapSpecial && String(m.code || '').trim().toUpperCase() === 'AF0820';
+          const showCrown = isLeaderRow || isCatCapLead;
           let workDays = 0;
           let totalOt = 0;
           const cellsHtml = dates.map(d => {
@@ -1188,7 +1191,7 @@
           const curUserName = (AppState.currentUser?.name || '').toLowerCase();
           const isMe = curUserName && m.name.toLowerCase() === curUserName;
           const otRounded = Math.round(totalOt * 10) / 10;
-          const stickyBg = isLeaderRow
+          const stickyBg = showCrown
             ? 'bg-amber-50/95 dark:bg-slate-900/95'
             : 'bg-white/95 dark:bg-slate-900/95';
           const rowActionsHtml = isLeaderRow
@@ -1201,9 +1204,9 @@
                 <button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-500 dark:text-slate-300 cursor-pointer" title="Điền nhanh theo cọ và các thứ đang chọn">Điền</button>
                 ${!isSubRow ? `<button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Copy nguyên lịch tuần/tháng của người này cho cả tổ ${escapeHtml(m.group)}">Copy→Tổ</button>` : ''}
               </div>` : '');
-          const displayName = isLeaderRow ? formatLeaderDisplayName(m.name) : m.name;
+          const displayName = (isLeaderRow || isCatCapSpecial) ? formatLeaderDisplayName(m.name) : m.name;
           bodyHtml += `
-            <tr class="${isLeaderRow ? 'bg-amber-50/35 dark:bg-amber-950/15' : ''} hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800/70 ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
+            <tr class="${showCrown ? 'bg-amber-50/35 dark:bg-amber-950/15' : ''} hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800/70 ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
               <td class="sticky left-0 z-10 ${stickyBg} px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70">
                 <div class="flex items-center justify-between gap-1.5">
                   <span>${isSubRow ? '<span class="text-slate-300 dark:text-slate-600 mr-0.5">↳</span>' : ''}${escapeHtml(m.code)}</span>
@@ -1212,7 +1215,7 @@
               </td>
               <td class="sticky left-[74px] z-10 ${stickyBg} px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="truncate max-w-[130px] sm:max-w-[190px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : ''}">${isLeaderRow ? '<span class="text-[11px]" title="Line Leader">👑</span>' : ''}<span class="truncate">${escapeHtml(displayName)}</span></span>
+                  <span class="truncate max-w-[130px] sm:max-w-[190px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : (isCatCapLead ? ' (Leader)' : '')}">${showCrown ? '<span class="text-[11px]" title="Leader">👑</span>' : ''}<span class="truncate">${escapeHtml(displayName)}</span></span>
                   ${rowActionsHtml}
                 </div>
               </td>
