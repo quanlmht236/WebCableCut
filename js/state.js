@@ -3,8 +3,8 @@
 // ==========================================
     const DEFAULT_STAFF_LIST = [
       { id: 'nv_AF0820', code: 'AF0820', name: 'Ngô Minh Quân', group: 'Cắt cáp', position: 'Cable Cutting Operations & Coordination' },
-      { id: 'nv_AF3003', code: 'AF3003', name: 'Trương Thanh Đông', group: 'Cắt cáp', position: 'Cable Cutting Calculation Support' },
       { id: 'nv_AF1159', code: 'AF1159', name: 'Phan Minh Tân', group: 'Cắt cáp', position: 'Cable Cutting Calculation Support' },
+      { id: 'nv_AF3003', code: 'AF3003', name: 'Trương Thanh Đông', group: 'Cắt cáp', position: 'Cable Cutting Calculation Support' },
       { id: 'nv_AF1156', code: 'AF1156', name: 'Nguyễn Thanh Toàn', group: 'Cắt cáp 4', isLeader: true },
       { id: 'nv_AF1978', code: 'AF1978', name: 'Huỳnh Nguyễn Phát Huy', group: 'Cắt cáp 4' },
       { id: 'nv_AF2010', code: 'AF2010', name: 'Huỳnh Ngọc Phú Hưng', group: 'Cắt cáp 4' },

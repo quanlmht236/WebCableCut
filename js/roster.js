@@ -66,6 +66,55 @@
     return `${parts[parts.length - 1]} ${parts[0]}`;
   }
 
+  const SHIFT_SORT_RANK = { C1: 1, C2: 2, C3: 3, HC: 4 };
+
+  function compareStaffByCode(a, b) {
+    const ca = String(a?.code || '').trim().toUpperCase();
+    const cb = String(b?.code || '').trim().toUpperCase();
+    return ca.localeCompare(cb, undefined, { numeric: true, sensitivity: 'base' });
+  }
+
+  function getGroupShiftSortRank(groupName, dates, allStaff) {
+    const leader = getLineLeaderForGroup(groupName, allStaff);
+    if (!leader) return 0; // Nhóm Cắt cáp luôn đứng đầu
+    const countShifts = (memberList) => {
+      const counts = { C1: 0, C2: 0, C3: 0, HC: 0 };
+      memberList.forEach(m => {
+        dates.forEach(d => {
+          const sc = parseRosterCell(getRosterShift(d.iso, m.code)).shift;
+          if (sc in counts) counts[sc]++;
+        });
+      });
+      let bestShift = '';
+      let bestCount = 0;
+      ['C1', 'C2', 'C3', 'HC'].forEach(sc => {
+        if (counts[sc] > bestCount) {
+          bestCount = counts[sc];
+          bestShift = sc;
+        }
+      });
+      return bestShift ? SHIFT_SORT_RANK[bestShift] : 9;
+    };
+    const leaderRank = countShifts([leader]);
+    if (leaderRank < 9) return leaderRank;
+    const groupMembers = allStaff.filter(m => m.group === groupName);
+    return countShifts(groupMembers);
+  }
+
+  function sortGroupsForPeriod(groups, dates, allStaff) {
+    return [...groups].sort((a, b) => {
+      const aHasLeader = Boolean(getLineLeaderForGroup(a, allStaff));
+      const bHasLeader = Boolean(getLineLeaderForGroup(b, allStaff));
+      if (aHasLeader !== bHasLeader) return aHasLeader ? 1 : -1;
+      if (aHasLeader && bHasLeader) {
+        const ra = getGroupShiftSortRank(a, dates, allStaff);
+        const rb = getGroupShiftSortRank(b, dates, allStaff);
+        if (ra !== rb) return ra - rb;
+      }
+      return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+    });
+  }
+
   function getLineLeaderForGroup(groupName, allStaff = getStaffList()) {
     const members = allStaff.filter(m => m.group === groupName);
     if (members.length === 0) return null;
@@ -322,13 +371,6 @@
       if (code === 'AF0820' && !m.position) m.position = 'Cable Cutting Operations & Coordination';
       if ((code === 'AF3003' || code === 'AF1159') && !m.position) m.position = 'Cable Cutting Calculation Support';
     });
-    // Đưa AF0820 (Ngô Minh Quân) lên đầu nhóm 'Cắt cáp' nếu đang đứng sau
-    const firstCatCapIdx = AppState.staffList.findIndex(m => m && m.group === 'Cắt cáp');
-    const quanIdx = AppState.staffList.findIndex(m => m && String(m.code || '').trim().toUpperCase() === 'AF0820' && m.group === 'Cắt cáp');
-    if (firstCatCapIdx >= 0 && quanIdx > firstCatCapIdx) {
-      const [quan] = AppState.staffList.splice(quanIdx, 1);
-      AppState.staffList.splice(firstCatCapIdx, 0, quan);
-    }
     return AppState.staffList;
   }
 
@@ -779,6 +821,7 @@
     if (touchedDates.length > 0) {
       refreshRosterSummaries(memberCodes, touchedDates);
       scheduleRosterSave();
+      renderRoster();
     }
     const label = shift === 'KEEP_OT'
       ? (otHours > 0 ? `gắn +${otHours}h OT (giữ nguyên ca)` : 'xóa OT (giữ nguyên ca)')
@@ -817,13 +860,18 @@
       return;
     }
     const groupFilter = document.getElementById('rosterFilterGroup')?.value || 'ALL';
-    const groups = Array.from(new Set(staff.map(m => m.group)));
+    const allStaff = getStaffList();
+    const groups = sortGroupsForPeriod(Array.from(new Set(staff.map(m => m.group))), dates, allStaff);
     const lines = [];
     lines.push(`📅 LỊCH ĐI CA — ${groupFilter === 'ALL' ? 'TOÀN XƯỞNG CẮT CÁP' : groupFilter.toUpperCase()}`);
     lines.push(`🗓️ ${title}`);
 
     groups.forEach(g => {
-      const members = staff.filter(m => m.group === g);
+      const rawMembers = staff.filter(m => m.group === g).sort(compareStaffByCode);
+      const leader = getLineLeaderForGroup(g, allStaff);
+      const members = (leader && rawMembers.some(m => m.id === leader.id))
+        ? [leader, ...rawMembers.filter(m => m.id !== leader.id)]
+        : rawMembers;
       lines.push('');
       lines.push(`🏷️ ${g} (${members.length} NV):`);
       members.forEach((m, idx) => {
@@ -898,6 +946,7 @@
     }
     refreshRosterSummaries(touchedStaff, touchedDates);
     scheduleRosterSave();
+    renderRoster();
     const scopeText = groupFilter === 'ALL' ? 'toàn xưởng' : `tổ ${groupFilter}`;
     showToast(rotate
       ? `Đã xoay ca (C1→C2→C3) từ tuần trước cho ${scopeText} (${count} ô)!`
@@ -914,7 +963,20 @@
     const headers = ['Mã NV', 'Họ Tên', 'Tổ', ...dates.map(d => `${d.dowLabel} ${String(d.dayNum).padStart(2, '0')}/${String(d.monthNum).padStart(2, '0')}`), 'Tổng công', 'Tổng giờ OT'];
     const rows = [headers];
 
-    staff.forEach(m => {
+    const allStaff = getStaffList();
+    const orderedGroups = sortGroupsForPeriod(Array.from(new Set(staff.map(m => m.group))), dates, allStaff);
+    const orderedExportStaff = [];
+    orderedGroups.forEach(g => {
+      const rawMembers = staff.filter(m => m.group === g).sort(compareStaffByCode);
+      const leader = getLineLeaderForGroup(g, allStaff);
+      if (leader && rawMembers.some(m => m.id === leader.id)) {
+        orderedExportStaff.push(leader, ...rawMembers.filter(m => m.id !== leader.id));
+      } else {
+        orderedExportStaff.push(...rawMembers);
+      }
+    });
+
+    orderedExportStaff.forEach(m => {
       let workDays = 0;
       let totalOt = 0;
       const cols = dates.map(d => {
@@ -1073,8 +1135,10 @@
       btnExpandAll.textContent = allLeaderGroupsExpanded ? '👑 Chỉ hiện Leader' : '👥 Hiện tất cả NV';
     }
 
+    const rawGroups = Array.from(new Set(staff.map(m => m.group)));
+    const groupOrder = sortGroupsForPeriod(rawGroups, dates, allStaff);
     const expandedKey = Array.from(_expandedRosterGroups).sort().join(',');
-    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${canEdit ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.position || ''}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
+    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${canEdit ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${groupOrder.join(',')}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.position || ''}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
     // Fast path: cập nhật in-place các ô thay đổi, không dựng lại cả bảng / không nhảy cuộn
     if (container.firstElementChild && structureKey === _lastRenderedStructureKey && _rosterCellBtnMap.size > 0) {
       const changedStaff = new Set();
@@ -1112,8 +1176,7 @@
       </th>
     `).join('');
 
-    // Nhóm nhân viên theo Tổ để hiển thị phân tách trực quan
-    const groupOrder = Array.from(new Set(staff.map(m => m.group)));
+    // Nhóm nhân viên theo Tổ (đã sắp xếp Cắt cáp trên cùng, sau đó Ca 1 → Ca 2 → Ca 3)
     let bodyHtml = '';
 
     if (staff.length === 0) {
@@ -1133,9 +1196,10 @@
           `;
         }
         const isExpanded = Boolean(kw) || !hasLeader || _expandedRosterGroups.has(groupName);
+        const sortedMembers = [...members].sort(compareStaffByCode);
         const orderedMembers = hasLeader
-          ? [leader, ...members.filter(m => m.id !== leader.id)]
-          : members;
+          ? [leader, ...sortedMembers.filter(m => m.id !== leader.id)]
+          : sortedMembers;
         const visibleMembers = isExpanded ? orderedMembers : [leader];
         const otherCount = Math.max(0, orderedMembers.length - 1);
         const diffCount = hasLeader
@@ -1207,6 +1271,13 @@
                 ${!isSubRow ? `<button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Copy nguyên lịch tuần/tháng của người này cho cả tổ ${escapeHtml(m.group)}">Copy→Tổ</button>` : ''}
               </div>` : '');
           const displayName = (isLeaderRow || isCatCapSpecial) ? formatLeaderDisplayName(m.name) : m.name;
+          const roleIcon = isLeaderRow
+            ? '<span class="text-[11px]" title="Line Leader">👑</span>'
+            : (isCatCapLead
+                ? '<span class="text-[11px]" title="Cable Cutting Operations & Coordination">🧭</span>'
+                : (isCatCapSpecial
+                    ? '<span class="text-[11px]" title="Cable Cutting Calculation Support">🧮</span>'
+                    : ''));
           bodyHtml += `
             <tr class="${showCrown ? 'bg-amber-50/35 dark:bg-amber-950/15' : ''} hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800/70 ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
               <td class="sticky left-0 z-10 ${stickyBg} px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70">
@@ -1218,7 +1289,7 @@
               <td class="sticky left-[74px] z-10 ${stickyBg} px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)]">
                 <div class="flex items-center justify-between gap-2">
                   <div class="min-w-0">
-                    <span class="truncate max-w-[130px] sm:max-w-[230px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : (isCatCapLead ? ' (Leader)' : '')}">${showCrown ? '<span class="text-[11px]" title="Leader">👑</span>' : ''}<span class="truncate">${escapeHtml(displayName)}</span></span>
+                    <span class="truncate max-w-[130px] sm:max-w-[230px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : (isCatCapLead ? ' (Operations & Coordination)' : '')}">${roleIcon}<span class="truncate">${escapeHtml(displayName)}</span></span>
                     ${m.position ? `<div class="text-[10px] font-medium ${isCatCapLead ? 'text-amber-700/90 dark:text-amber-300/85' : 'text-slate-500 dark:text-slate-400'} leading-tight truncate max-w-[155px] sm:max-w-[235px]" title="${escapeHtml(m.position)}">${escapeHtml(m.position)}</div>` : ''}
                   </div>
                   ${rowActionsHtml}
