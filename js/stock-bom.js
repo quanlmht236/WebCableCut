@@ -1564,8 +1564,8 @@
 
     function addWoBomFromSelect(e) {
       if (e && e.preventDefault) e.preventDefault();
-      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
-        showToast('Chỉ Admin mới có quyền chỉnh sửa List WO BOM!', '🔒');
+      if (!AppState.currentUser) {
+        showToast('Vui lòng đăng nhập để nhập WO!', '🔒');
         return;
       }
       const materialType = getCurrentStockMaterial();
@@ -1588,6 +1588,9 @@
         return;
       }
 
+      const wasKnownCode = getKnownMaterialCodes(materialType).some(c => c.code.toLowerCase() === cableCode.toLowerCase());
+      const createdBy = (AppState.currentUser?.username || '').trim();
+      const createdByName = (AppState.currentUser?.name || createdBy).trim();
       if (!Array.isArray(AppState.stockWoBomList)) AppState.stockWoBomList = [];
       AppState.stockWoBomList.push({
         id: 'wb_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
@@ -1598,6 +1601,8 @@
         meters: Math.round(meters * 10) / 10,
         source: 'select',
         note: wo.pn ? `P/N: ${wo.pn}` : '',
+        createdBy,
+        createdByName,
         addedAt: getLocalTodayISO()
       });
 
@@ -1606,14 +1611,18 @@
       if (sel) sel.value = '';
       if (metersEl) metersEl.value = '';
 
-      saveState();
+      renderStockCompareTable();
+      renderWoBomListTable();
+      if (typeof updateKPIs === 'function') updateKPIs();
+      if (!wasKnownCode && typeof renderCableDropdowns === 'function') renderCableDropdowns();
+      scheduleStockPersist(0);
       showToast(`Đã thêm WO ${wo.woNumber} (${meters.toLocaleString()}m · ${cableCode}) vào List BOM ${isFanout ? 'Fanout' : 'Cáp'}`, '📋');
     }
 
     function addWoBomManual(e) {
       if (e && e.preventDefault) e.preventDefault();
-      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
-        showToast('Chỉ Admin mới có quyền chỉnh sửa List WO BOM!', '🔒');
+      if (!AppState.currentUser) {
+        showToast('Vui lòng đăng nhập để nhập WO!', '🔒');
         return;
       }
       const materialType = getCurrentStockMaterial();
@@ -1636,6 +1645,9 @@
         return;
       }
 
+      const wasKnownCode = getKnownMaterialCodes(materialType).some(c => c.code.toLowerCase() === cableCode.toLowerCase());
+      const createdBy = (AppState.currentUser?.username || '').trim();
+      const createdByName = (AppState.currentUser?.name || createdBy).trim();
       if (!Array.isArray(AppState.stockWoBomList)) AppState.stockWoBomList = [];
       AppState.stockWoBomList.push({
         id: 'wb_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
@@ -1646,6 +1658,8 @@
         meters: Math.round(meters * 10) / 10,
         source: 'manual',
         note,
+        createdBy,
+        createdByName,
         addedAt: getLocalTodayISO()
       });
 
@@ -1654,18 +1668,22 @@
       document.getElementById('bomManualNote').value = '';
       document.getElementById('bomManualWo')?.focus();
 
-      saveState();
+      renderStockCompareTable();
+      renderWoBomListTable();
+      if (typeof updateKPIs === 'function') updateKPIs();
+      if (!wasKnownCode && typeof renderCableDropdowns === 'function') renderCableDropdowns();
+      scheduleStockPersist(0);
       showToast(`Đã thêm WO ${woNumber} (${meters.toLocaleString()}m · ${cableCode}) vào List BOM ${isFanout ? 'Fanout' : 'Cáp'}`, '📋');
     }
 
     function editWoBomMeters(id) {
-      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
-        showToast('Chỉ Admin mới có quyền chỉnh sửa List WO BOM!', '🔒');
-        return;
-      }
       const list = AppState.stockWoBomList || [];
       const item = list.find(x => x.id === id);
       if (!item) return;
+      if (!canModifyStockItem(item)) {
+        showToast('Chỉ người tạo WO này hoặc Admin mới có quyền sửa/xóa!', '🔒');
+        return;
+      }
       const raw = prompt(`Nhập lại số mét BOM (m) cho WO ${item.woNumber} (${item.cableCode}):`, String(item.meters));
       if (raw === null) return;
       const val = Number(String(raw).replace(/,/g, '').trim());
@@ -1674,24 +1692,34 @@
         return;
       }
       item.meters = Math.round(val * 10) / 10;
-      saveState();
+      renderStockCompareTable();
+      renderWoBomListTable();
+      if (typeof updateKPIs === 'function') updateKPIs();
+      scheduleStockPersist(0);
       showToast(`Đã cập nhật WO ${item.woNumber} → ${item.meters.toLocaleString()}m`, '✓');
     }
 
     function deleteWoBomItem(id) {
-      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
-        showToast('Chỉ Admin mới có quyền xóa WO khỏi List BOM!', '🔒');
-        return;
-      }
       const list = AppState.stockWoBomList || [];
       const item = list.find(x => x.id === id);
       if (!item) return;
+      if (!canModifyStockItem(item)) {
+        showToast('Chỉ người tạo WO này hoặc Admin mới có quyền sửa/xóa!', '🔒');
+        return;
+      }
       AppState.stockWoBomList = list.filter(x => x.id !== id);
-      saveState();
+      renderStockCompareTable();
+      renderWoBomListTable();
+      if (typeof updateKPIs === 'function') updateKPIs();
+      scheduleStockPersist(0);
       showToast(`Đã xóa WO ${item.woNumber} khỏi List BOM`, '🗑️');
     }
 
     async function clearAllWoBomList() {
+      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
+        showToast('Chỉ Admin mới có quyền xóa sạch List WO BOM!', '🔒');
+        return;
+      }
       const list = AppState.stockWoBomList || [];
       if (list.length === 0) {
         showToast('List WO BOM hiện đang trống.', 'ℹ️');
@@ -1918,29 +1946,33 @@
         return;
       }
 
-      const isAdmin = AppState.currentUser && AppState.currentUser.role === 'admin';
       const codeBadgeCls = isFanout
         ? 'px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 font-mono font-bold text-[11px]'
         : 'px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300 font-mono font-bold text-[11px]';
-      tbody.innerHTML = items.map((item, idx) => `
+      tbody.innerHTML = items.map((item, idx) => {
+        const canModify = canModifyStockItem(item);
+        const isMine = Boolean(item.createdBy && AppState.currentUser?.username && String(item.createdBy).toLowerCase() === String(AppState.currentUser.username).toLowerCase());
+        return `
         <tr class="hover:bg-slate-50 transition-colors">
           <td class="px-3.5 py-2.5 text-center font-mono text-slate-400">${idx + 1}</td>
           <td class="px-3.5 py-2.5">
             <div class="font-mono font-bold text-slate-900">${escapeHtml(item.woNumber)}</div>
             ${item.note ? `<div class="text-[10px] text-slate-400 truncate max-w-[160px]" title="${escapeHtml(item.note)}">${escapeHtml(item.note)}</div>` : ''}
+            ${item.createdByName ? `<div class="text-[10px] text-slate-400 truncate max-w-[160px]">👤 ${escapeHtml(item.createdByName)}${isMine ? ' <span class="text-[9px] text-blue-600 dark:text-sky-300 font-bold">(Tôi)</span>' : ''}</div>` : ''}
           </td>
           <td class="px-3.5 py-2.5">
             <span class="${codeBadgeCls}">${escapeHtml(item.cableCode || '-')}</span>
           </td>
           <td class="px-3.5 py-2.5 text-right font-mono font-extrabold text-blue-700 dark:text-sky-300">${Number(item.meters || 0).toLocaleString()} m</td>
           <td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1">
-            ${isAdmin ? `
+            ${canModify ? `
               <button type="button" onclick="editWoBomMeters('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa số mét">✏️</button>
               <button type="button" onclick="deleteWoBomItem('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa khỏi list">🗑️</button>
-            ` : '<span class="text-[11px] text-slate-400">—</span>'}
+            ` : '<span class="text-[11px] text-slate-400" title="Chỉ người tạo hoặc Admin mới sửa/xóa được">🔒</span>'}
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
 
     window.getLocalTodayISO = getLocalTodayISO;
