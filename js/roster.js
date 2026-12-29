@@ -13,7 +13,7 @@
   ];
   const SHIFT_MAP = Object.fromEntries(ROSTER_SHIFTS.map(s => [s.code, s]));
   const CYCLE_ORDER = ['', 'C1', 'C2', 'C3', 'HC', 'OFF', 'P'];
-  const ROTATE_NEXT = { C1: 'C2', C2: 'C3', C3: 'C1', HC: 'HC', OFF: 'OFF', OT: '', P: '' };
+  const ROTATE_NEXT = { C3: 'C2', C2: 'C1', C1: 'C3', HC: 'HC', OFF: 'OFF', OT: '', P: '' };
 
   function parseRosterCell(raw) {
     if (!raw) return { shift: '', ot: 0 };
@@ -949,7 +949,7 @@
     renderRoster();
     const scopeText = groupFilter === 'ALL' ? 'toàn xưởng' : `tổ ${groupFilter}`;
     showToast(rotate
-      ? `Đã xoay ca (C1→C2→C3) từ tuần trước cho ${scopeText} (${count} ô)!`
+      ? `Đã xoay ca (C3→C2→C1) từ tuần trước cho ${scopeText} (${count} ô)!`
       : `Đã sao chép lịch từ tuần trước cho ${scopeText} (${count} ô)!`, '🔄');
   }
 
