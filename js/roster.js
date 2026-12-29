@@ -58,6 +58,7 @@
   let _rosterColSumMap = new Map();
   let _rosterGrandOtEl = null;
   let _expandedRosterGroups = new Set(); // Mặc định rỗng -> thu gọn, chỉ hiện Leader của các line có Leader
+  let rosterEditMode = false; // Mặc định false (Chỉ xem), bấm "✏️ Sửa lịch" mới mở khóa sắp/sửa
 
   function getLineLeaderForGroup(groupName, allStaff = getStaffList()) {
     const members = allStaff.filter(m => m.group === groupName);
@@ -99,7 +100,7 @@
   }
 
   function setGroupLeader(staffId) {
-    if (!isRosterAdmin()) return;
+    if (!canEditRoster()) return;
     const list = getStaffList();
     const target = list.find(m => m.id === staffId);
     if (!target) return;
@@ -165,6 +166,64 @@
 
   function isRosterAdmin() {
     return Boolean(typeof AppState !== 'undefined' && AppState.currentUser && AppState.currentUser.role === 'admin');
+  }
+
+  function canEditRoster() {
+    return isRosterAdmin() && rosterEditMode;
+  }
+
+  function syncRosterEditModeUI() {
+    if (!isRosterAdmin() && rosterEditMode) {
+      rosterEditMode = false;
+    }
+    const editing = canEditRoster();
+    const btn = document.getElementById('btnToggleRosterEdit');
+    if (btn) {
+      btn.innerHTML = editing ? '<span>✓ Xong (Khóa)</span>' : '<span>✏️ Sửa lịch</span>';
+      btn.className = editing
+        ? 'admin-only px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5 ring-2 ring-amber-300/80'
+        : 'admin-only px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5';
+      btn.title = editing ? 'Lưu và khóa lại chế độ chỉ xem' : 'Bật chế độ chỉnh sửa để sắp/sửa lịch đi ca';
+    }
+    const badge = document.getElementById('rosterEditStatusBadge');
+    if (badge) {
+      badge.textContent = editing ? '✏️ Đang sửa lịch' : '🔒 Chỉ xem';
+      badge.className = editing
+        ? 'admin-only px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[10px] font-bold whitespace-nowrap'
+        : 'admin-only px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-bold whitespace-nowrap';
+    }
+    const toolbar = document.getElementById('rosterEditToolbar');
+    if (toolbar) toolbar.classList.toggle('hidden', !editing);
+    const addBtn = document.getElementById('btnAddRosterStaff');
+    if (addBtn) addBtn.classList.toggle('hidden', !editing);
+  }
+
+  function toggleRosterEditMode(forceState = null) {
+    if (!isRosterAdmin()) {
+      rosterEditMode = false;
+      syncRosterEditModeUI();
+      return;
+    }
+    const next = typeof forceState === 'boolean' ? forceState : !rosterEditMode;
+    if (rosterEditMode && !next) {
+      _isPaintingRoster = false;
+      _paintVisited.clear();
+      if (_rosterSavePending) flushRosterSave();
+    }
+    rosterEditMode = next;
+    syncRosterEditModeUI();
+    renderRoster();
+    if (typeof forceState !== 'boolean') {
+      showToast(
+        next ? '✏️ Đã mở chế độ Sửa Lịch — chọn cọ hoặc bấm ô để xếp ca' : '🔒 Đã lưu và khóa lại chế độ chỉ xem',
+        next ? '✏️' : '🔒'
+      );
+    }
+  }
+
+  function exitRosterEditModeIfActive() {
+    if (!rosterEditMode) return;
+    toggleRosterEditMode(false);
   }
 
   function toISODate(d) {
@@ -444,7 +503,7 @@
     const key = `${dateISO}|${staffCode}`;
     const btn = _rosterCellBtnMap.get(key) || document.querySelector(`[data-roster-cell="${key}"]`);
     if (!btn) return;
-    applyCellButtonDom(btn, getRosterShift(dateISO, staffCode), isRosterAdmin());
+    applyCellButtonDom(btn, getRosterShift(dateISO, staffCode), canEditRoster());
   }
 
   function refreshRosterSummaries(affectedStaffCodes = null, affectedDateISOs = null) {
@@ -529,7 +588,7 @@
   }
 
   function applyBrushToCell(dateISO, staffCode, deferSave = false) {
-    if (!isRosterAdmin()) return;
+    if (!canEditRoster()) return;
     const raw = getRosterShift(dateISO, staffCode);
     const { shift: curShift, ot: curOt } = parseRosterCell(raw);
     let next = '';
@@ -582,7 +641,7 @@
   }
 
   function onRosterCellMouseDown(e, dateISO, staffCode) {
-    if (!isRosterAdmin()) return;
+    if (!canEditRoster()) return;
     if (e && e.button !== 0) return;
     _handledByMouseDown = true;
     if (rosterActiveBrush === 'OT_CUSTOM') {
@@ -599,7 +658,7 @@
   }
 
   function onRosterCellMouseEnter(dateISO, staffCode) {
-    if (!_isPaintingRoster || !isRosterAdmin()) return;
+    if (!_isPaintingRoster || !canEditRoster()) return;
     if (rosterActiveBrush === 'CYCLE' || rosterActiveBrush === 'OT_CUSTOM') return;
     const key = `${dateISO}|${staffCode}`;
     if (_paintVisited.has(key)) return;
@@ -616,7 +675,7 @@
   }
 
   function quickFillStaffWeek(staffCode) {
-    if (!isRosterAdmin()) return;
+    if (!canEditRoster()) return;
     const { dates } = getActiveDates();
     const targetMap = rosterTargetDays.size > 0
       ? rosterTargetDays
@@ -658,7 +717,7 @@
   }
 
   function assignGroupShiftForPeriod() {
-    if (!isRosterAdmin()) return;
+    if (!canEditRoster()) return;
     const group = document.getElementById('rosterQuickGroup')?.value || '';
     const shift = document.getElementById('rosterQuickShift')?.value ?? '';
     const otHours = Number(document.getElementById('rosterQuickOt')?.value || 0);
@@ -706,7 +765,7 @@
   }
 
   function copyStaffScheduleToGroup(sourceCode) {
-    if (!isRosterAdmin()) return;
+    if (!canEditRoster()) return;
     const staff = getStaffList();
     const src = staff.find(m => m.code === sourceCode);
     if (!src) return;
@@ -780,7 +839,7 @@
   }
 
   function copyOrRotatePrevWeek(rotate = false) {
-    if (!isRosterAdmin()) return;
+    if (!canEditRoster()) return;
     if (rosterViewMode !== 'week') {
       showToast('Hãy chuyển sang chế độ "Theo Tuần" để copy/xoay từ tuần trước!', 'ℹ️');
       return;
@@ -961,11 +1020,12 @@
     const container = document.getElementById('rosterTableContainer');
     if (!container) return;
 
+    syncRosterEditModeUI();
     populateGroupDropdowns();
     renderRosterBrushBar();
     renderRosterTargetDaysBar();
 
-    const admin = isRosterAdmin();
+    const canEdit = canEditRoster();
     const { dates, title } = getActiveDates();
     const titleEl = document.getElementById('rosterPeriodTitle');
     if (titleEl) titleEl.textContent = title;
@@ -992,7 +1052,7 @@
     }
 
     const expandedKey = Array.from(_expandedRosterGroups).sort().join(',');
-    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${admin ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
+    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${canEdit ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
     // Fast path: cập nhật in-place các ô thay đổi, không dựng lại cả bảng / không nhảy cuộn
     if (container.firstElementChild && structureKey === _lastRenderedStructureKey && _rosterCellBtnMap.size > 0) {
       const changedStaff = new Set();
@@ -1004,7 +1064,7 @@
           const raw = getRosterShift(d.iso, m.code);
           const prevRaw = btn.getAttribute('data-roster-val') || '';
           if (raw !== prevRaw) {
-            applyCellButtonDom(btn, raw, admin);
+            applyCellButtonDom(btn, raw, canEdit);
             changedStaff.add(m.code);
             changedDates.add(d.iso);
           }
@@ -1085,13 +1145,13 @@
             if (sc && sc !== 'OFF' && sc !== 'P') workDays++;
             totalOt += ot;
             const info = sc ? SHIFT_MAP[sc] : null;
-            const clickAttr = admin ? `onmousedown="onRosterCellMouseDown(event, '${d.iso}', '${escapeHtml(m.code)}')" onmouseenter="onRosterCellMouseEnter('${d.iso}', '${escapeHtml(m.code)}')" onclick="onRosterCellClick('${d.iso}', '${escapeHtml(m.code)}')"` : '';
+            const clickAttr = canEdit ? `onmousedown="onRosterCellMouseDown(event, '${d.iso}', '${escapeHtml(m.code)}')" onmouseenter="onRosterCellMouseEnter('${d.iso}', '${escapeHtml(m.code)}')" onclick="onRosterCellClick('${d.iso}', '${escapeHtml(m.code)}')"` : '';
             const sunBg = !info && d.isSunday ? 'bg-rose-50/40 dark:bg-rose-950/15' : '';
             const baseTitle = `${m.name}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : ''} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}`;
             const fullTitle = `${baseTitle}${info ? ' • ' + info.label : ''}${ot > 0 ? ' • Tăng ca +' + ot + 'h' : ''}`;
             return `
               <td class="p-1 text-center border-l border-slate-100 dark:border-slate-800/80 ${d.isToday ? 'bg-blue-50/40 dark:bg-sky-950/20' : sunBg}">
-                <button type="button" data-roster-cell="${d.iso}|${escapeHtml(m.code)}" data-roster-val="${escapeHtml(raw)}" data-base-title="${escapeHtml(baseTitle)}" ${clickAttr} class="${getRosterCellClass(info, ot, admin)}" title="${escapeHtml(fullTitle)}">${getRosterCellInnerHtml(info, ot)}</button>
+                <button type="button" data-roster-cell="${d.iso}|${escapeHtml(m.code)}" data-roster-val="${escapeHtml(raw)}" data-base-title="${escapeHtml(baseTitle)}" ${clickAttr} class="${getRosterCellClass(info, ot, canEdit)}" title="${escapeHtml(fullTitle)}">${getRosterCellInnerHtml(info, ot)}</button>
               </td>
             `;
           }).join('');
@@ -1105,9 +1165,9 @@
           const rowActionsHtml = isLeaderRow
             ? `<div class="inline-flex items-center gap-1 shrink-0">
                 <button type="button" onclick="toggleRosterGroupExpand('${escapedGroupJs}')" class="px-1.5 py-0.5 rounded bg-amber-100/90 dark:bg-amber-900/50 hover:bg-amber-200 text-[9px] font-bold text-amber-800 dark:text-amber-200 cursor-pointer" title="${isExpanded ? 'Thu gọn danh sách NV' : 'Mở xem để chỉnh lẻ nhân viên'}">${isExpanded ? '▼ Ẩn' : `▶ +${otherCount} NV`}</button>
-                ${admin ? `<button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer" title="Điền nhanh cho Leader & cả tổ ${escapeHtml(groupName)}">Điền</button><button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Đồng bộ lại lịch Leader cho toàn bộ tổ ${escapeHtml(groupName)}">Đồng bộ</button>` : ''}
+                ${canEdit ? `<button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer" title="Điền nhanh cho Leader & cả tổ ${escapeHtml(groupName)}">Điền</button><button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Đồng bộ lại lịch Leader cho toàn bộ tổ ${escapeHtml(groupName)}">Đồng bộ</button>` : ''}
               </div>`
-            : (admin ? `<div class="inline-flex items-center gap-1 shrink-0">
+            : (canEdit ? `<div class="inline-flex items-center gap-1 shrink-0">
                 ${isSubRow ? `<button type="button" onclick="setGroupLeader('${escapeHtml(m.id)}')" class="px-1 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 text-[9px] text-amber-700 dark:text-amber-300 cursor-pointer" title="Đặt ${escapeHtml(m.name)} làm Leader của ${escapeHtml(groupName)}">👑</button>` : ''}
                 <button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-500 dark:text-slate-300 cursor-pointer" title="Điền nhanh theo cọ và các thứ đang chọn">Điền</button>
                 ${!isSubRow ? `<button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Copy nguyên lịch tuần/tháng của người này cho cả tổ ${escapeHtml(m.group)}">Copy→Tổ</button>` : ''}
@@ -1117,7 +1177,7 @@
               <td class="sticky left-0 z-10 ${stickyBg} px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70">
                 <div class="flex items-center justify-between gap-1.5">
                   <span>${isSubRow ? '<span class="text-slate-300 dark:text-slate-600 mr-0.5">↳</span>' : ''}${escapeHtml(m.code)}</span>
-                  ${admin ? `<button type="button" onclick="openStaffEditorModal('${escapeHtml(m.id)}')" class="text-slate-400 hover:text-blue-600 text-[10px] cursor-pointer" title="Sửa nhân viên / Leader">✏️</button>` : ''}
+                  ${canEdit ? `<button type="button" onclick="openStaffEditorModal('${escapeHtml(m.id)}')" class="text-slate-400 hover:text-blue-600 text-[10px] cursor-pointer" title="Sửa nhân viên / Leader">✏️</button>` : ''}
                 </div>
               </td>
               <td class="sticky left-[74px] z-10 ${stickyBg} px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)]">
@@ -1207,7 +1267,7 @@
 
   // ---- QUẢN LÝ NHÂN VIÊN (THÊM / SỬA / XÓA) ----
   function openStaffEditorModal(staffId = null) {
-    if (!isRosterAdmin()) return;
+    if (!canEditRoster()) return;
     const idEl = document.getElementById('editStaffId');
     const codeEl = document.getElementById('inputStaffCode');
     const nameEl = document.getElementById('inputStaffName');
@@ -1241,7 +1301,7 @@
   }
 
   function saveStaffEditorForm() {
-    if (!isRosterAdmin()) return;
+    if (!canEditRoster()) return;
     const id = document.getElementById('editStaffId')?.value || '';
     const code = (document.getElementById('inputStaffCode')?.value || '').trim().toUpperCase();
     const name = (document.getElementById('inputStaffName')?.value || '').trim();
@@ -1293,7 +1353,7 @@
   }
 
   async function deleteStaffFromModal() {
-    if (!isRosterAdmin()) return;
+    if (!canEditRoster()) return;
     const id = document.getElementById('editStaffId')?.value || '';
     const m = getStaffList().find(x => x.id === id);
     if (!m) return;
@@ -1317,6 +1377,8 @@
   }
 
   window.renderRoster = renderRoster;
+  window.toggleRosterEditMode = toggleRosterEditMode;
+  window.exitRosterEditModeIfActive = exitRosterEditModeIfActive;
   window.toggleRosterGroupExpand = toggleRosterGroupExpand;
   window.toggleAllRosterGroupsExpand = toggleAllRosterGroupsExpand;
   window.setGroupLeader = setGroupLeader;

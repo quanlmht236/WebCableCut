@@ -592,6 +592,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div class="flex items-center gap-2 min-w-0">
           <span class="text-base font-extrabold text-slate-900 dark:text-white">👥 LỊCH ĐI CA NHÂN VIÊN (TUẦN / THÁNG)</span>
+          <span id="rosterEditStatusBadge" class="admin-only px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-bold whitespace-nowrap">🔒 Chỉ xem</span>
           <span class="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">| Xếp ca tự do từng ngày · T2–T7 &amp; Chủ Nhật</span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -601,7 +602,10 @@
           <button type="button" onclick="exportRosterExcel()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5">
             <span>📥 Xuất Excel</span>
           </button>
-          <button type="button" onclick="openStaffEditorModal()" class="admin-only px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5">
+          <button type="button" id="btnToggleRosterEdit" onclick="toggleRosterEditMode()" class="admin-only px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5" title="Bật chế độ chỉnh sửa để sắp/sửa lịch đi ca">
+            <span>✏️ Sửa lịch</span>
+          </button>
+          <button type="button" id="btnAddRosterStaff" onclick="openStaffEditorModal()" class="admin-only hidden px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5">
             <span>+ Thêm Nhân Viên</span>
           </button>
         </div>
@@ -676,7 +680,7 @@
         </div>
 
         <!-- CÔNG CỤ XẾP CA NHANH (CHỈ ADMIN) -->
-        <div class="admin-only pt-3 border-t border-slate-200/70 dark:border-slate-700/70 space-y-2.5">
+        <div id="rosterEditToolbar" class="admin-only hidden pt-3 border-t border-slate-200/70 dark:border-slate-700/70 space-y-2.5">
           <!-- Cọ tô ca 1 chạm -->
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-[11px] font-bold text-slate-500 whitespace-nowrap">Cọ bấm ô:</span>
@@ -2885,8 +2889,8 @@
   <script src="js/sync-sheets.js?v=20261228_1"></script>
   <script src="js/stock-bom.js?v=20261229_2"></script>
   <script src="js/schedule.js?v=20261228_3"></script>
-  <script src="js/roster.js?v=20261229_1"></script>
+  <script src="js/roster.js?v=20261229_2"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
-  <script src="js/app.js?v=20261229_1"></script>
+  <script src="js/app.js?v=20261229_2"></script>
 </body>
 </html>

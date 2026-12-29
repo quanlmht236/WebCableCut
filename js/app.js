@@ -86,6 +86,9 @@
 
     function switchTab(tabId) {
       const prevTab = currentActiveTab;
+      if (prevTab === 'roster' && tabId !== 'roster' && typeof exitRosterEditModeIfActive === 'function') {
+        exitRosterEditModeIfActive();
+      }
       const prevIdx = TAB_ORDER.indexOf(prevTab);
       const nextIdx = TAB_ORDER.indexOf(tabId);
       const direction = (prevIdx !== -1 && nextIdx !== -1 && prevTab !== tabId)
