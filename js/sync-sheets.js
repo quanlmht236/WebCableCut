@@ -138,22 +138,21 @@
             item.syncedLastCutWorker = refWo.lastCutWorker || '';
             item.syncedLastCutShift = refWo.lastCutShift || '';
           } else if (prog) {
+            // WO đã được gỡ khỏi Plan Sheet: nếu đã có sản lượng cắt thực tế trên Sheet tiến độ thì coi là đã xong
+            // (tránh cộng dồn thẻ trùng / gối đầu / cắt bù làm tổng dự kiến > sản lượng cắt thực tế)
             const cutQty = Number(prog.q) || 0;
             const cutMeters = Number(prog.m) || 0;
             const totals = schedTotals.get(baseWo);
-            const totalQty = (totals && totals.pcs > 0) ? totals.pcs : cutQty;
-            const totalMeters = totals ? totals.meters : 0;
-            const pct = totalQty > 0
-              ? Math.round((cutQty / totalQty) * 100)
-              : (totalMeters > 0 ? Math.round((cutMeters / totalMeters) * 100) : 0);
-            const isDone = (totalQty > 0 && cutQty >= totalQty) || pct >= 98 || (totalMeters > 0 && cutMeters >= totalMeters * 0.98);
-            const status = isDone ? 'done' : ((cutQty > 0 || cutMeters > 0) ? 'partial' : 'pending');
+            const hasCutOutput = cutQty > 0 || cutMeters > 0;
+            const totalQty = hasCutOutput
+              ? (cutQty > 0 ? cutQty : ((totals && totals.pcs > 0) ? totals.pcs : 0))
+              : ((totals && totals.pcs > 0) ? totals.pcs : 0);
 
             item.syncedCutQty = cutQty;
             item.syncedTotalQty = totalQty;
             item.syncedCutMeters = cutMeters;
-            item.syncedCutPercent = pct;
-            item.syncedStatus = status;
+            item.syncedCutPercent = hasCutOutput ? 100 : 0;
+            item.syncedStatus = hasCutOutput ? 'done' : 'pending';
             item.syncedLastCutDate = prog.d || '';
             item.syncedLastCutWorker = prog.w || '';
             item.syncedLastCutShift = prog.sh || '';
