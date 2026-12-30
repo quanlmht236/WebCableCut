@@ -1338,7 +1338,7 @@
     updateRosterKpisAndTotals();
 
     const isMonth = rosterViewMode === 'month';
-    const cellW = isMonth ? 'min-w-[44px] w-[44px]' : 'min-w-[82px]';
+    const cellW = isMonth ? 'min-w-[44px] w-[44px]' : 'min-w-[70px] sm:min-w-[82px]';
 
     const headDaysHtml = dates.map(d => `
       <th class="px-1.5 py-2 text-center border-b border-l border-slate-200 dark:border-slate-700/80 ${cellW} ${d.isToday ? 'bg-blue-50/90 dark:bg-sky-900/40 text-blue-700 dark:text-sky-300' : (d.isSunday ? 'bg-rose-50/70 dark:bg-rose-950/30 text-rose-600 dark:text-rose-300' : '')}">
@@ -1382,8 +1382,8 @@
           const leaderDisplayName = formatLeaderDisplayName(leader.name);
           bodyHtml += `
             <tr onclick="toggleRosterGroupExpand('${escapedGroupJs}')" class="bg-slate-100/90 dark:bg-slate-800/80 hover:bg-amber-50/70 dark:hover:bg-slate-700/70 cursor-pointer transition-colors">
-              <td colspan="${dates.length + 3}" class="px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
-                <div class="sticky left-3 inline-flex flex-wrap items-center gap-2">
+              <td colspan="${dates.length + 3}" class="px-2.5 sm:px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
+                <div class="sticky left-2.5 sm:left-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 max-w-[calc(100vw-2.25rem)] sm:max-w-none">
                   <span>🏷️ ${escapeHtml(groupName)}</span>
                   <span class="font-normal text-slate-400">(${orderedMembers.length} người · 👑 Leader: <b class="text-amber-700 dark:text-amber-300" title="${escapeHtml(leader.name)}">${escapeHtml(leaderDisplayName)}</b>)</span>
                   <span class="px-1.5 py-0.5 rounded bg-white/90 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">${isExpanded ? '▼ Ẩn ' + otherCount + ' NV' : '▶ Xem ' + otherCount + ' NV'}</span>
@@ -1395,8 +1395,8 @@
         } else {
           bodyHtml += `
             <tr class="bg-slate-100/80 dark:bg-slate-800/70">
-              <td colspan="${dates.length + 3}" class="px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
-                <div class="sticky left-3 inline-flex items-center gap-1.5">
+              <td colspan="${dates.length + 3}" class="px-2.5 sm:px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
+                <div class="sticky left-2.5 sm:left-3 inline-flex flex-wrap items-center gap-1.5 max-w-[calc(100vw-2.25rem)] sm:max-w-none">
                   <span>🏷️ ${escapeHtml(groupName)}</span>
                   <span class="font-normal text-slate-400">(${members.length} người)</span>
                 </div>
@@ -1440,12 +1440,12 @@
             ? 'bg-amber-50/95 dark:bg-slate-900/95'
             : 'bg-white/95 dark:bg-slate-900/95';
           const rowActionsHtml = isLeaderRow
-            ? `<div class="inline-flex items-center gap-1 shrink-0">
+            ? `<div class="inline-flex flex-wrap items-center gap-1 shrink-0 pt-0.5 sm:pt-0">
                 <button type="button" onclick="toggleRosterGroupExpand('${escapedGroupJs}')" class="px-1.5 py-0.5 rounded bg-amber-100/90 dark:bg-amber-900/50 hover:bg-amber-200 text-[9px] font-bold text-amber-800 dark:text-amber-200 cursor-pointer" title="${isExpanded ? 'Thu gọn danh sách NV' : 'Mở xem để chỉnh lẻ nhân viên'}">${isExpanded ? '▼ Ẩn' : `▶ +${otherCount} NV`}</button>
                 ${canEdit ? `<button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer" title="Điền nhanh cho riêng Leader theo cọ đang chọn">Điền</button>` : ''}
                 ${(canEdit || canLeaderEditThisRow) ? `<button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Đồng bộ lịch của Leader sang toàn bộ tổ ${escapeHtml(groupName)}">Đồng bộ</button>` : ''}
               </div>`
-            : (canEdit ? `<div class="inline-flex items-center gap-1 shrink-0">
+            : (canEdit ? `<div class="inline-flex flex-wrap items-center gap-1 shrink-0 pt-0.5 sm:pt-0">
                 ${isSubRow ? `<button type="button" onclick="setGroupLeader('${escapeHtml(m.id)}')" class="px-1 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 text-[9px] text-amber-700 dark:text-amber-300 cursor-pointer" title="Đặt ${escapeHtml(m.name)} làm Leader của ${escapeHtml(groupName)}">👑</button>` : ''}
                 <button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-500 dark:text-slate-300 cursor-pointer" title="Điền nhanh theo cọ và các thứ đang chọn">Điền</button>
                 ${!isSubRow ? `<button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Copy nguyên lịch tuần/tháng của người này cho cả tổ ${escapeHtml(m.group)}">Copy→Tổ</button>` : ''}
@@ -1463,23 +1463,23 @@
                         ? '<span class="text-[11px]" title="Cable &amp; Fanout Supply Operator">📦</span>'
                         : '')));
           const supplySubHtml = supplyOpText
-            ? `<div class="text-[10px] font-medium leading-tight mt-0.5 whitespace-normal sm:whitespace-nowrap max-w-[155px] sm:max-w-[340px] sm:truncate" title="Cable &amp; Fanout Supply Operator: ${escapeHtml(supplyOpText)}"><span class="text-slate-500 dark:text-slate-400">Cable &amp; Fanout Supply Operator:</span> <span class="font-bold text-teal-700 dark:text-teal-300">${escapeHtml(supplyOpText)}</span></div>`
+            ? `<div class="text-[10px] font-medium leading-snug mt-0.5 whitespace-normal sm:whitespace-nowrap w-full sm:max-w-[340px] sm:truncate" title="Cable &amp; Fanout Supply Operator: ${escapeHtml(supplyOpText)}"><span class="text-slate-500 dark:text-slate-400">Cable &amp; Fanout Supply Operator:</span> <span class="font-bold text-teal-700 dark:text-teal-300">${escapeHtml(supplyOpText)}</span></div>`
             : (isMemberSupply && !m.position
-                ? `<div class="text-[10px] font-medium text-teal-700/90 dark:text-teal-300/85 leading-tight truncate max-w-[155px] sm:max-w-[235px]" title="Cable &amp; Fanout Supply Operator">Cable &amp; Fanout Supply Operator</div>`
+                ? `<div class="text-[10px] font-medium text-teal-700/90 dark:text-teal-300/85 leading-tight mt-0.5 truncate w-full sm:max-w-[245px]" title="Cable &amp; Fanout Supply Operator">Cable &amp; Fanout Supply Operator</div>`
                 : '');
           bodyHtml += `
             <tr class="${showCrown ? 'bg-amber-50/35 dark:bg-amber-950/15' : ''} hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800/70 ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
-              <td class="sm:sticky sm:left-0 z-10 ${stickyBg} px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70 min-w-[92px] w-[92px] max-w-[92px]">
+              <td class="sm:sticky sm:left-0 z-10 ${stickyBg} px-2 sm:px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70 min-w-[76px] w-[76px] max-w-[76px] sm:min-w-[92px] sm:w-[92px] sm:max-w-[92px]">
                 <div class="flex items-center justify-between gap-1.5">
                   <span>${isSubRow ? '<span class="text-slate-300 dark:text-slate-600 mr-0.5">↳</span>' : ''}${escapeHtml(m.code)}</span>
                   ${canEdit ? `<button type="button" onclick="openStaffEditorModal('${escapeHtml(m.id)}')" class="text-slate-400 hover:text-blue-600 text-[10px] cursor-pointer" title="Sửa nhân viên / Leader">✏️</button>` : ''}
                 </div>
               </td>
-              <td class="sticky left-0 sm:left-[92px] z-10 ${stickyBg} px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)] max-w-[165px] sm:max-w-none">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="min-w-0">
-                    <span class="truncate max-w-[130px] sm:max-w-[230px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Line Leader)' : (isCatCapLead ? ' (Operations & Coordination)' : '')}">${roleIcon}<span class="truncate">${escapeHtml(displayName)}</span></span>
-                    ${m.position ? `<div class="text-[10px] font-medium ${isCatCapLead ? 'text-amber-700/90 dark:text-amber-300/85' : 'text-slate-500 dark:text-slate-400'} leading-tight truncate max-w-[155px] sm:max-w-[235px]" title="${escapeHtml(m.position)}">${escapeHtml(m.position)}</div>` : ''}
+              <td class="sticky left-0 sm:left-[92px] z-10 ${stickyBg} px-2 sm:px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)] min-w-[172px] max-w-[188px] sm:min-w-[190px] sm:max-w-none align-top sm:align-middle">
+                <div class="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2 min-w-0">
+                  <div class="min-w-0 w-full sm:w-auto sm:flex-1">
+                    <span class="flex items-center gap-1 w-full sm:max-w-[240px] whitespace-nowrap" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Line Leader)' : (isCatCapLead ? ' (Operations & Coordination)' : '')}">${roleIcon}<span class="truncate">${escapeHtml(displayName)}</span></span>
+                    ${m.position ? `<div class="text-[10px] font-medium ${isCatCapLead ? 'text-amber-700/90 dark:text-amber-300/85' : 'text-slate-500 dark:text-slate-400'} leading-tight mt-0.5 truncate w-full sm:max-w-[245px]" title="${escapeHtml(m.position)}">${escapeHtml(m.position)}</div>` : ''}
                     ${supplySubHtml}
                   </div>
                   ${rowActionsHtml}
@@ -1536,8 +1536,8 @@
       <table class="w-full text-left border-collapse text-xs">
         <thead class="bg-slate-50 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 sticky top-0 z-20">
           <tr>
-            <th class="sm:sticky sm:left-0 z-20 sm:z-30 bg-slate-50 dark:bg-slate-900 px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[92px] w-[92px] max-w-[92px]">Mã NV</th>
-            <th class="sticky left-0 sm:left-[92px] z-30 bg-slate-50 dark:bg-slate-900 px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[165px]">Họ Tên</th>
+            <th class="sm:sticky sm:left-0 z-20 sm:z-30 bg-slate-50 dark:bg-slate-900 px-2 sm:px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[76px] w-[76px] max-w-[76px] sm:min-w-[92px] sm:w-[92px] sm:max-w-[92px]">Mã NV</th>
+            <th class="sticky left-0 sm:left-[92px] z-30 bg-slate-50 dark:bg-slate-900 px-2 sm:px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[172px] max-w-[188px] sm:min-w-[190px] sm:max-w-none">Họ Tên</th>
             ${headDaysHtml}
             <th class="px-2 py-2.5 text-center border-b border-l border-slate-200 dark:border-slate-700 min-w-[68px]">Công/OT</th>
           </tr>

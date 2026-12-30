@@ -71,22 +71,22 @@
         </div>
       </div>
       <!-- Header actions -->
-      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div class="flex items-center gap-1 sm:gap-2 shrink-0">
         <!-- NÚT HOÀN TÁC (CTRL + Z) -->
-        <button type="button" id="btnUndoAction" onclick="undoLastAction()" disabled class="admin-only inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 min-h-[36px] bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer opacity-40 cursor-not-allowed shadow-xs border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0" title="Hoàn tác thao tác gần nhất (Ctrl + Z)">
+        <button type="button" id="btnUndoAction" onclick="undoLastAction()" disabled class="admin-only inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 min-h-[36px] bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer opacity-40 cursor-not-allowed shadow-xs border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0" title="Hoàn tác thao tác gần nhất (Ctrl + Z)">
           <span>↩️</span>
           <span class="hidden lg:inline">Hoàn Tác</span>
           <span id="badgeUndoCount" class="hidden px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200">0</span>
         </button>
 
         <!-- NÚT CÔNG TẮC CA ĐÊM (DARK MODE) -->
-        <button type="button" id="btnToggleTheme" onclick="toggleDarkMode(event)" class="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 min-h-[36px] bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all active:scale-95 cursor-pointer shadow-xs border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700/80 whitespace-nowrap shrink-0" title="Chuyển đổi giao diện Ca Ngày / Ca Đêm">
+        <button type="button" id="btnToggleTheme" onclick="toggleDarkMode(event)" class="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 min-h-[36px] bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all active:scale-95 cursor-pointer shadow-xs border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700/80 whitespace-nowrap shrink-0" title="Chuyển đổi giao diện Ca Ngày / Ca Đêm">
           <span id="iconTheme">🌙</span>
           <span id="labelTheme" class="hidden lg:inline">Ca Đêm</span>
         </button>
 
         <!-- NÚT ĐỒNG BỘ PLAN CABLE SHEET -->
-        <button onclick="syncGoogleSheet()" id="btnSyncSheet" class="inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 min-h-[36px] bg-blue-50 hover:bg-blue-100 active:scale-95 text-blue-700 text-xs font-bold rounded-xl border border-blue-200 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300 transition-all shadow-xs cursor-pointer whitespace-nowrap shrink-0" title="Đồng bộ toàn bộ WO từ Plan Cable Cutting & tiến độ cắt từ Google Sheet (giữ nguyên lịch cắt)">
+        <button onclick="syncGoogleSheet()" id="btnSyncSheet" class="inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 min-h-[36px] bg-blue-50 hover:bg-blue-100 active:scale-95 text-blue-700 text-xs font-bold rounded-xl border border-blue-200 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300 transition-all shadow-xs cursor-pointer whitespace-nowrap shrink-0" title="Đồng bộ toàn bộ WO từ Plan Cable Cutting & tiến độ cắt từ Google Sheet (giữ nguyên lịch cắt)">
           <svg class="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span class="hidden sm:inline">Đồng Bộ Sheet (WO + Tiến Độ)</span>
         </button>
@@ -3129,7 +3129,7 @@
   <script src="js/sync-sheets.js?v=20261228_1"></script>
   <script src="js/stock-bom.js?v=20261229_3"></script>
   <script src="js/schedule.js?v=20261228_3"></script>
-  <script src="js/roster.js?v=20261230_6"></script>
+  <script src="js/roster.js?v=20261230_7"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
   <script src="js/app.js?v=20261229_2"></script>
 </body>
