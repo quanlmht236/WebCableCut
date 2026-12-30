@@ -45,7 +45,7 @@
   let rosterViewMode = 'week'; // 'week' | 'month'
   let rosterWeekOffset = 0;    // 0 = tuần hiện tại
   let rosterMonthOffset = 0;   // 0 = tháng hiện tại
-  let rosterActiveBrush = 'CYCLE'; // 'CYCLE' | 'C1' | 'C2' | 'C3' | 'HC' | 'OFF' | 'P' | 'OT_2' | 'OT_4' | 'OT_CUSTOM' | ''
+  let rosterActiveBrush = 'PICKER'; // 'PICKER' | 'C1' | 'C2' | 'C3' | 'HC' | 'OFF' | 'PN' | 'CP' | 'KP' | 'BH' | 'NB' | 'OT_2' | 'OT_3' | 'OT_4' | 'OT_CUSTOM' | ''
   const DAY_MODE_CYCLE = ['NONE', 'NORMAL', 'OT2', 'OT4', 'OFF'];
   let rosterTargetDays = new Map([[1, 'NORMAL'], [2, 'NORMAL'], [3, 'NORMAL'], [4, 'NORMAL'], [5, 'NORMAL'], [6, 'NORMAL']]); // Mặc định T2–T7 (1..6), CN = 0
   let _isPaintingRoster = false;
@@ -312,6 +312,7 @@
     }
     const next = typeof forceState === 'boolean' ? forceState : !rosterEditMode;
     if (rosterEditMode && !next) {
+      closeRosterQuickPopover();
       _isPaintingRoster = false;
       _paintVisited.clear();
       if (_rosterSavePending) flushRosterSave();
@@ -458,23 +459,27 @@
   }
 
   function setRosterViewMode(mode) {
+    closeRosterQuickPopover();
     rosterViewMode = mode === 'month' ? 'month' : 'week';
     renderRoster();
   }
 
   function shiftRosterPeriod(delta) {
+    closeRosterQuickPopover();
     if (rosterViewMode === 'month') rosterMonthOffset += delta;
     else rosterWeekOffset += delta;
     renderRoster();
   }
 
   function resetRosterToCurrent() {
+    closeRosterQuickPopover();
     rosterWeekOffset = 0;
     rosterMonthOffset = 0;
     renderRoster();
   }
 
   function setRosterBrush(brush) {
+    closeRosterQuickPopover();
     rosterActiveBrush = brush;
     renderRosterBrushBar();
     // Tự đồng bộ xuống dropdown "Gán nhanh cả tổ" để bấm Áp Dụng Tổ ra đúng ca/OT đang chọn
@@ -745,10 +750,6 @@
         const base = (curShift && !isOffShift(curShift)) ? curShift : 'OT';
         next = formatRosterCell(base, val);
       }
-    } else if (rosterActiveBrush === 'CYCLE') {
-      const idx = CYCLE_ORDER.indexOf(curShift);
-      const nextShift = CYCLE_ORDER[(idx + 1) % CYCLE_ORDER.length];
-      next = formatRosterCell(nextShift, (nextShift && !isOffShift(nextShift)) ? curOt : 0);
     } else if (rosterActiveBrush === '') {
       next = '';
     } else {
@@ -770,6 +771,7 @@
   function onRosterCellMouseDown(e, dateISO, staffCode) {
     if (!canEditRoster()) return;
     if (e && e.button !== 0) return;
+    if (rosterActiveBrush === 'PICKER') return;
     _handledByMouseDown = true;
     if (rosterActiveBrush === 'OT_CUSTOM') {
       applyBrushToCell(dateISO, staffCode, false);
@@ -786,16 +788,20 @@
 
   function onRosterCellMouseEnter(dateISO, staffCode) {
     if (!_isPaintingRoster || !canEditRoster()) return;
-    if (rosterActiveBrush === 'CYCLE' || rosterActiveBrush === 'OT_CUSTOM') return;
+    if (rosterActiveBrush === 'PICKER' || rosterActiveBrush === 'OT_CUSTOM') return;
     const key = `${dateISO}|${staffCode}`;
     if (_paintVisited.has(key)) return;
     _paintVisited.add(key);
     applyBrushToCell(dateISO, staffCode, true);
   }
 
-  function onRosterCellClick(dateISO, staffCode) {
+  function onRosterCellClick(dateISO, staffCode, btnEl, e) {
     if (_handledByMouseDown) {
       _handledByMouseDown = false;
+      return;
+    }
+    if (rosterActiveBrush === 'PICKER') {
+      openRosterQuickPopover(dateISO, staffCode, btnEl, e);
       return;
     }
     applyBrushToCell(dateISO, staffCode, false);
@@ -1130,7 +1136,7 @@
     if (!bar) return;
     if (bar.dataset.initialized !== '1') {
       const brushes = [
-        { id: 'CYCLE', label: '👆 Bấm xoay vòng', cls: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600' },
+        { id: 'PICKER', label: '🎯 Chọn nhanh 1 chạm', cls: 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300 border-blue-300 dark:border-blue-700' },
         ...ROSTER_SHIFTS.filter(s => s.code !== 'OT' && !s.legacy).map(s => ({ id: s.code, label: s.offSub ? `OFF/${s.offSub} · ${s.label}` : `${s.short} · ${s.label}`, cls: s.cellCls })),
         { id: 'OT_2', label: '⚡ +2h OT', cls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-800 dark:text-orange-200 border-orange-300 dark:border-orange-500/50' },
         { id: 'OT_3', label: '⚡ +3h OT', cls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-900 dark:text-orange-200 border-orange-300 dark:border-orange-500/60' },
@@ -1310,8 +1316,8 @@
             const info = sc ? SHIFT_MAP[sc] : null;
             const escapedCodeJs = escapeHtml(m.code).replace(/'/g, '&#39;');
             const clickAttr = canEdit
-              ? `onmousedown="onRosterCellMouseDown(event, '${d.iso}', '${escapedCodeJs}')" onmouseenter="onRosterCellMouseEnter('${d.iso}', '${escapedCodeJs}')" onclick="onRosterCellClick('${d.iso}', '${escapedCodeJs}')" oncontextmenu="event.preventDefault(); openRosterCellEditor('${d.iso}', '${escapedCodeJs}')"`
-              : (canLeaderEditThisRow ? `onclick="openRosterCellEditor('${d.iso}', '${escapedCodeJs}')"` : '');
+              ? `onmousedown="onRosterCellMouseDown(event, '${d.iso}', '${escapedCodeJs}')" onmouseenter="onRosterCellMouseEnter('${d.iso}', '${escapedCodeJs}')" onclick="onRosterCellClick('${d.iso}', '${escapedCodeJs}', this, event)" oncontextmenu="event.preventDefault(); openRosterQuickPopover('${d.iso}', '${escapedCodeJs}', this, event)"`
+              : (canLeaderEditThisRow ? `onclick="openRosterQuickPopover('${d.iso}', '${escapedCodeJs}', this, event)"` : '');
             const sunBg = !info && d.isSunday ? 'bg-rose-50/40 dark:bg-rose-950/15' : '';
             const baseTitle = `${m.name}${isLeaderRow ? ' (Line Leader)' : (canLeaderEditThisRow ? ' (Bấm để sửa trạng thái)' : '')} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}`;
             const fullTitle = `${baseTitle}${info ? ' • ' + info.label : ''}${ot > 0 ? ' • Tăng ca +' + ot + 'h' : ''}`;
@@ -1441,6 +1447,14 @@
     _rosterGrandOtEl = document.getElementById('rosterGrandOtCell');
     container.scrollTop = prevScrollTop;
     container.scrollLeft = prevScrollLeft;
+    if (!container.dataset.popoverScrollBound && typeof container.addEventListener === 'function') {
+      container.addEventListener('scroll', () => {
+        if (_popoverState.open && typeof window.innerWidth === 'number' && window.innerWidth >= 640) {
+          closeRosterQuickPopover();
+        }
+      }, { passive: true });
+      container.dataset.popoverScrollBound = '1';
+    }
   }
 
   // ---- QUẢN LÝ NHÂN VIÊN (THÊM / SỬA / XÓA) ----
@@ -1554,63 +1568,123 @@
     showToast(`Đã xóa nhân viên ${m.code}`, '🗑️');
   }
 
-  // ---- SỬA NHANH TRẠNG THÁI 1 Ô (CHO LEADER & ADMIN) ----
-  let _cellEditorState = { dateISO: '', staffCode: '', shift: '', ot: 0 };
-  const CELL_EDITOR_WORK_SHIFTS = ['C1', 'C2', 'C3', 'HC'];
-  const CELL_EDITOR_OFF_SHIFTS = ['OFF', 'PN', 'CP', 'KP', 'BH', 'NB'];
-  const CELL_EDITOR_OT_PRESETS = [0, 1, 2, 3, 4, 8];
+  // ---- POPOVER CHỌN NHANH 1 CHẠM TẠI Ô (LEADER & ADMIN) ----
+  let _popoverState = { open: false, dateISO: '', staffCode: '', anchorEl: null };
+  const POPOVER_WORK_SHIFTS = ['C1', 'C2', 'C3', 'HC'];
+  const POPOVER_OFF_SHIFTS = ['OFF', 'PN', 'CP', 'KP', 'BH', 'NB'];
+  const POPOVER_OT_PRESETS = [0, 1, 2, 3, 4, 8];
 
-  function renderRosterCellEditorControls() {
-    const shiftBox = document.getElementById('rosterCellShiftBtns');
-    const otBox = document.getElementById('rosterCellOtBtns');
-    const offBox = document.getElementById('rosterCellOffBtns');
-    const customOtInp = document.getElementById('inputRosterCellCustomOt');
-    const previewEl = document.getElementById('rosterCellEditorPreview');
-    const { shift, ot } = _cellEditorState;
+  function highlightPopoverAnchor(el) {
+    if (_popoverState.anchorEl && _popoverState.anchorEl.classList) {
+      _popoverState.anchorEl.classList.remove('ring-2', 'ring-blue-500', 'z-10');
+    }
+    _popoverState.anchorEl = el || null;
+    if (el && el.classList) {
+      el.classList.add('ring-2', 'ring-blue-500', 'z-10');
+    }
+  }
+
+  function closeRosterQuickPopover() {
+    const pop = document.getElementById('rosterQuickPopover');
+    const backdrop = document.getElementById('rosterQuickPopoverBackdrop');
+    if (pop) pop.classList.add('hidden');
+    if (backdrop) backdrop.classList.add('hidden');
+    highlightPopoverAnchor(null);
+    _popoverState.open = false;
+    _popoverState.dateISO = '';
+    _popoverState.staffCode = '';
+  }
+
+  function positionRosterQuickPopover(anchorEl) {
+    const pop = document.getElementById('rosterQuickPopover');
+    const backdrop = document.getElementById('rosterQuickPopoverBackdrop');
+    if (!pop) return;
+    const vw = typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' && Number.isFinite(window.innerHeight) ? window.innerHeight : 720;
+
+    if (vw < 640 || !anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') {
+      pop.style.left = '12px';
+      pop.style.right = '12px';
+      pop.style.bottom = '12px';
+      pop.style.top = 'auto';
+      if (backdrop) backdrop.classList.remove('hidden');
+      return;
+    }
+
+    if (backdrop) backdrop.classList.add('hidden');
+    const rect = anchorEl.getBoundingClientRect();
+    const popW = pop.offsetWidth || 320;
+    const popH = pop.offsetHeight || 265;
+    let left = rect.left + rect.width / 2 - popW / 2;
+    let top = rect.bottom + 6;
+    if (top + popH > vh - 12) {
+      const above = rect.top - popH - 6;
+      top = above >= 12 ? above : Math.max(12, vh - popH - 12);
+    }
+    left = Math.max(12, Math.min(vw - popW - 12, left));
+    pop.style.right = 'auto';
+    pop.style.bottom = 'auto';
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  function renderRosterQuickPopoverContent() {
+    const { dateISO, staffCode } = _popoverState;
+    const parsed = parseRosterCell(getRosterShift(dateISO, staffCode));
+    const { shift, ot } = parsed;
+    const shiftBox = document.getElementById('rosterPopoverShiftBtns');
+    const otBox = document.getElementById('rosterPopoverOtBtns');
+    const offBox = document.getElementById('rosterPopoverOffBtns');
+    const customOtInp = document.getElementById('inputRosterPopoverCustomOt');
+    const curBadge = document.getElementById('rosterPopoverCurrent');
+
+    if (curBadge) {
+      const info = shift ? SHIFT_MAP[shift] : null;
+      if (!shift && ot <= 0) {
+        curBadge.textContent = 'Trống';
+        curBadge.className = 'px-1.5 py-0.5 rounded-md border border-dashed border-slate-300 dark:border-slate-600 text-slate-400 text-[10px] font-mono font-bold shrink-0';
+      } else if (info && info.offSub) {
+        curBadge.textContent = `OFF/${info.offSub}`;
+        curBadge.className = `px-1.5 py-0.5 rounded-md border text-[10px] font-mono font-extrabold shrink-0 ${info.cellCls}`;
+      } else {
+        curBadge.textContent = `${info ? info.short : shift}${ot > 0 ? `+${ot}h` : ''}`;
+        curBadge.className = `px-1.5 py-0.5 rounded-md border text-[10px] font-mono font-extrabold shrink-0 ${info ? info.cellCls : 'bg-orange-100 text-orange-800 border-orange-300'}`;
+      }
+    }
 
     if (shiftBox) {
-      shiftBox.innerHTML = CELL_EDITOR_WORK_SHIFTS.map(code => {
+      shiftBox.innerHTML = POPOVER_WORK_SHIFTS.map(code => {
         const info = SHIFT_MAP[code];
         const active = shift === code;
-        return `<button type="button" onclick="selectRosterCellShift('${code}')" class="px-2 py-2 rounded-xl border font-bold text-xs cursor-pointer transition-all ${info.cellCls} ${active ? 'ring-2 ring-blue-500 scale-[1.03] shadow-sm' : 'opacity-75 hover:opacity-100'}">${info.short}<span class="block text-[9px] font-medium opacity-80">${info.label}</span></button>`;
+        return `<button type="button" onclick="applyRosterPopoverShift('${code}')" class="px-1.5 py-1.5 rounded-xl border font-bold text-xs cursor-pointer transition-all ${info.cellCls} ${active ? 'ring-2 ring-blue-500 scale-[1.03] shadow-sm' : 'opacity-80 hover:opacity-100'}">${info.short}<span class="block text-[9px] font-medium opacity-80 leading-tight">${info.label}</span></button>`;
       }).join('');
     }
     if (otBox) {
-      otBox.innerHTML = CELL_EDITOR_OT_PRESETS.map(h => {
+      otBox.innerHTML = POPOVER_OT_PRESETS.map(h => {
         const active = Number(ot) === h;
         const lbl = h === 0 ? '0h' : `+${h}h`;
         const cls = h === 0
           ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
           : 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-800 dark:text-orange-200 border-orange-300 dark:border-orange-500/50';
-        return `<button type="button" onclick="selectRosterCellOt(${h})" class="px-1 py-2 rounded-xl border font-mono font-extrabold text-[11px] cursor-pointer transition-all ${cls} ${active ? 'ring-2 ring-orange-500 scale-[1.04] shadow-sm' : 'opacity-75 hover:opacity-100'}">${lbl}</button>`;
+        return `<button type="button" onclick="applyRosterPopoverOt(${h})" class="px-1 py-1.5 rounded-xl border font-mono font-extrabold text-[11px] cursor-pointer transition-all ${cls} ${active ? 'ring-2 ring-orange-500 scale-[1.04] shadow-sm' : 'opacity-80 hover:opacity-100'}">${lbl}</button>`;
       }).join('');
     }
     if (offBox) {
-      offBox.innerHTML = CELL_EDITOR_OFF_SHIFTS.map(code => {
+      const offShortName = { OFF: 'Nghỉ', PN: 'Phép năm', CP: 'Có phép KL', KP: 'Không phép', BH: 'Bảo hiểm', NB: 'Nghỉ bù' };
+      offBox.innerHTML = POPOVER_OFF_SHIFTS.map(code => {
         const info = SHIFT_MAP[code];
         const active = shift === code;
-        return `<button type="button" onclick="selectRosterCellShift('${code}')" class="px-2.5 py-2 rounded-xl border font-bold text-[11px] cursor-pointer transition-all text-left ${info.cellCls} ${active ? 'ring-2 ring-blue-500 scale-[1.02] shadow-sm' : 'opacity-80 hover:opacity-100'}"><span class="font-mono font-extrabold">${info.short}</span> · ${info.label}</button>`;
+        const topLabel = info.offSub ? `OFF/${info.offSub}` : 'OFF';
+        return `<button type="button" onclick="applyRosterPopoverOff('${code}')" class="px-1.5 py-1.5 rounded-xl border font-bold text-[10px] cursor-pointer transition-all text-center leading-tight ${info.cellCls} ${active ? 'ring-2 ring-blue-500 scale-[1.02] shadow-sm' : 'opacity-85 hover:opacity-100'}"><span class="block font-mono font-extrabold text-[11px]">${topLabel}</span><span class="block text-[9px] font-medium opacity-85 truncate">${offShortName[code] || info.label}</span></button>`;
       }).join('');
     }
     if (customOtInp) {
       const valStr = ot > 0 ? String(ot) : '';
       if (document.activeElement !== customOtInp) customOtInp.value = valStr;
     }
-    if (previewEl) {
-      const formatted = formatRosterCell(shift, ot);
-      const parsed = parseRosterCell(formatted);
-      const info = parsed.shift ? SHIFT_MAP[parsed.shift] : null;
-      if (!formatted) {
-        previewEl.innerHTML = '<span class="px-2.5 py-1 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 text-slate-400 font-mono text-xs">Trống</span>';
-      } else if (info && info.offSub) {
-        previewEl.innerHTML = `<span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border font-mono font-extrabold text-xs ${info.cellCls}"><span class="text-center leading-tight">OFF<span class="block text-[9px] opacity-90">${info.offSub}</span></span><span class="font-sans font-semibold text-[10px] opacity-85">(${info.label})</span></span>`;
-      } else {
-        previewEl.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono font-extrabold text-xs ${info ? info.cellCls : ''}">${info ? info.short : parsed.shift}${parsed.ot > 0 ? `<span class="text-orange-600 dark:text-orange-300">+${parsed.ot}h</span>` : ''}${info ? `<span class="font-sans font-semibold text-[10px] opacity-80">(${info.label})</span>` : ''}</span>`;
-      }
-    }
   }
 
-  function openRosterCellEditor(dateISO, staffCode) {
+  function openRosterQuickPopover(dateISO, staffCode, anchorEl = null) {
     const member = getStaffList().find(x => x.code === staffCode);
     if (!member) return;
     if (!canEditCellForStaff(member)) {
@@ -1621,90 +1695,112 @@
       }
       return;
     }
-    const parsed = parseRosterCell(getRosterShift(dateISO, staffCode));
-    _cellEditorState = { dateISO, staffCode, shift: parsed.shift, ot: parsed.ot };
-    const titleEl = document.getElementById('rosterCellEditorTitle');
-    const metaEl = document.getElementById('rosterCellEditorMeta');
+    const pop = document.getElementById('rosterQuickPopover');
+    if (!pop) return;
+
+    const resolvedAnchor = anchorEl || _rosterCellBtnMap.get(`${dateISO}|${staffCode}`) || document.querySelector(`[data-roster-cell="${dateISO}|${staffCode}"]`);
+    _popoverState = { open: true, dateISO, staffCode, anchorEl: null };
+    highlightPopoverAnchor(resolvedAnchor);
+
     const dParts = String(dateISO || '').split('-');
-    const dateVN = dParts.length === 3 ? `${dParts[2]}/${dParts[1]}/${dParts[0]}` : dateISO;
-    if (titleEl) titleEl.textContent = `✏️ Sửa Trạng Thái — ${member.code}`;
-    if (metaEl) metaEl.textContent = `${member.name} · ${member.group} · Ngày ${dateVN}`;
-    renderRosterCellEditorControls();
-    openModal('modalRosterCellEditor');
+    const dm = dParts.length === 3 ? `${dParts[2]}/${dParts[1]}` : dateISO;
+    const titleEl = document.getElementById('rosterPopoverTitle');
+    if (titleEl) titleEl.textContent = `${member.code} · ${formatLeaderDisplayName(member.name)} · ${dm}`;
+
+    renderRosterQuickPopoverContent();
+    pop.classList.remove('hidden');
+    positionRosterQuickPopover(resolvedAnchor);
   }
 
-  function selectRosterCellShift(code) {
-    _cellEditorState.shift = code;
-    if (isOffShift(code)) {
-      _cellEditorState.ot = 0;
-    }
-    renderRosterCellEditorControls();
-  }
-
-  function selectRosterCellOt(hours) {
-    const h = Number(hours);
-    const clean = Number.isFinite(h) && h > 0 ? Math.round(h * 10) / 10 : 0;
-    _cellEditorState.ot = clean;
-    if (clean > 0 && isOffShift(_cellEditorState.shift)) {
-      _cellEditorState.shift = '';
-    }
-    renderRosterCellEditorControls();
-  }
-
-  function onRosterCellCustomOtInput() {
-    const inp = document.getElementById('inputRosterCellCustomOt');
-    const raw = String(inp?.value || '').replace(/,/g, '.').trim();
-    if (!raw) {
-      _cellEditorState.ot = 0;
-      renderRosterCellEditorControls();
-      return;
-    }
-    const val = Number(raw);
-    if (!Number.isFinite(val) || val < 0) return;
-    const clean = Math.round(Math.min(16, val) * 10) / 10;
-    _cellEditorState.ot = clean;
-    if (clean > 0 && isOffShift(_cellEditorState.shift)) {
-      _cellEditorState.shift = '';
-    }
-    renderRosterCellEditorControls();
-  }
-
-  function clearRosterCellEditorValue() {
-    _cellEditorState.shift = '';
-    _cellEditorState.ot = 0;
-    renderRosterCellEditorControls();
-  }
-
-  function saveRosterCellEditor() {
-    const { dateISO, staffCode, shift, ot } = _cellEditorState;
+  function commitRosterPopoverValue(nextVal, autoClose = false) {
+    if (!_popoverState.open) return;
+    const { dateISO, staffCode } = _popoverState;
     const member = getStaffList().find(x => x.code === staffCode);
     if (!member || !canEditCellForStaff(member)) {
       showToast('🔒 Không có quyền sửa nhân viên này!', '🔒');
+      closeRosterQuickPopover();
       return;
     }
-    const nextVal = formatRosterCell(shift, ot);
     // Luôn chỉ cập nhật đúng 1 ô của 1 nhân viên (không cascade cả tổ dù là dòng Leader)
     setRosterShiftValue(dateISO, staffCode, nextVal);
     patchRosterCellOnly(dateISO, staffCode);
     refreshRosterSummaries([staffCode], [dateISO]);
-    scheduleRosterSave(0);
-    closeModal('modalRosterCellEditor');
-    const parsed = parseRosterCell(nextVal);
-    const lbl = !nextVal
-      ? 'Xóa trống'
-      : `${SHIFT_MAP[parsed.shift]?.label || parsed.shift}${parsed.ot > 0 ? ` +${parsed.ot}h OT` : ''}`;
-    showToast(`Đã cập nhật ${member.code} (${dateISO}): ${lbl}`, '✓');
+    scheduleRosterSave(autoClose ? 150 : 250);
+    if (autoClose) {
+      closeRosterQuickPopover();
+    } else {
+      renderRosterQuickPopoverContent();
+      highlightPopoverAnchor(_popoverState.anchorEl);
+    }
   }
+
+  function applyRosterPopoverShift(code) {
+    if (!_popoverState.open) return;
+    const cur = parseRosterCell(getRosterShift(_popoverState.dateISO, _popoverState.staffCode));
+    const keepOt = isOffShift(cur.shift) ? 0 : cur.ot;
+    commitRosterPopoverValue(formatRosterCell(code, keepOt), false);
+  }
+
+  function applyRosterPopoverOt(hours) {
+    if (!_popoverState.open) return;
+    const cur = parseRosterCell(getRosterShift(_popoverState.dateISO, _popoverState.staffCode));
+    const h = Number(hours);
+    const clean = Number.isFinite(h) && h > 0 ? Math.round(Math.min(16, h) * 10) / 10 : 0;
+    let nextVal = '';
+    if (clean === 0) {
+      nextVal = cur.shift === 'OT' ? '' : cur.shift;
+    } else {
+      const base = (cur.shift && !isOffShift(cur.shift)) ? cur.shift : '';
+      nextVal = formatRosterCell(base, clean);
+    }
+    commitRosterPopoverValue(nextVal, false);
+  }
+
+  function onRosterPopoverCustomOtInput() {
+    if (!_popoverState.open) return;
+    const inp = document.getElementById('inputRosterPopoverCustomOt');
+    const raw = String(inp?.value || '').replace(/,/g, '.').trim();
+    if (!raw) {
+      applyRosterPopoverOt(0);
+      return;
+    }
+    const val = Number(raw);
+    if (!Number.isFinite(val) || val < 0) return;
+    applyRosterPopoverOt(val);
+  }
+
+  function applyRosterPopoverOff(code) {
+    if (!_popoverState.open) return;
+    commitRosterPopoverValue(formatRosterCell(code, 0), true);
+  }
+
+  function clearRosterPopoverCell() {
+    if (!_popoverState.open) return;
+    commitRosterPopoverValue('', true);
+  }
+
+  document.addEventListener('mousedown', (e) => {
+    if (!_popoverState.open) return;
+    const pop = document.getElementById('rosterQuickPopover');
+    if (pop && pop.contains(e.target)) return;
+    if (e.target && typeof e.target.closest === 'function' && e.target.closest('[data-roster-cell]')) return;
+    closeRosterQuickPopover();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && _popoverState.open) closeRosterQuickPopover();
+  });
 
   window.renderRoster = renderRoster;
   window.toggleRosterEditMode = toggleRosterEditMode;
   window.exitRosterEditModeIfActive = exitRosterEditModeIfActive;
-  window.openRosterCellEditor = openRosterCellEditor;
-  window.selectRosterCellShift = selectRosterCellShift;
-  window.selectRosterCellOt = selectRosterCellOt;
-  window.onRosterCellCustomOtInput = onRosterCellCustomOtInput;
-  window.clearRosterCellEditorValue = clearRosterCellEditorValue;
-  window.saveRosterCellEditor = saveRosterCellEditor;
+  window.openRosterQuickPopover = openRosterQuickPopover;
+  window.openRosterCellEditor = openRosterQuickPopover;
+  window.closeRosterQuickPopover = closeRosterQuickPopover;
+  window.applyRosterPopoverShift = applyRosterPopoverShift;
+  window.applyRosterPopoverOt = applyRosterPopoverOt;
+  window.onRosterPopoverCustomOtInput = onRosterPopoverCustomOtInput;
+  window.applyRosterPopoverOff = applyRosterPopoverOff;
+  window.clearRosterPopoverCell = clearRosterPopoverCell;
   window.toggleRosterGroupExpand = toggleRosterGroupExpand;
   window.toggleAllRosterGroupsExpand = toggleAllRosterGroupsExpand;
   window.setGroupLeader = setGroupLeader;

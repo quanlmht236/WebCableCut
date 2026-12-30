@@ -1594,53 +1594,44 @@
       </div>
     </div>
   </div>
-  <!-- MODAL: SỬA NHANH TRẠNG THÁI 1 Ô LỊCH ĐI CA (LEADER & ADMIN) -->
-  <div id="modalRosterCellEditor" onclick="if(event.target === this) closeModal('modalRosterCellEditor')" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
-    <div class="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 mobile-safe-bottom border border-slate-200 dark:border-slate-800">
-      <div class="flex items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-        <div class="min-w-0">
-          <h3 id="rosterCellEditorTitle" class="font-extrabold text-sm text-slate-800 dark:text-white">✏️ Sửa Trạng Thái Ca</h3>
-          <p id="rosterCellEditorMeta" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate">—</p>
-        </div>
-        <button type="button" onclick="closeModal('modalRosterCellEditor')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold px-1 cursor-pointer">&times;</button>
+  <!-- POPOVER: CHỌN NHANH 1 CHẠM TRẠNG THÁI 1 Ô LỊCH ĐI CA (LEADER & ADMIN) -->
+  <div id="rosterQuickPopoverBackdrop" onclick="closeRosterQuickPopover()" class="hidden sm:hidden fixed inset-0 z-[74] bg-black/35 backdrop-blur-[1px]"></div>
+  <div id="rosterQuickPopover" class="hidden fixed z-[75] w-[calc(100vw-1.5rem)] sm:w-[320px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/95 dark:border-slate-700 p-3.5 space-y-2.5 text-xs select-none" role="dialog" aria-modal="false">
+    <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span id="rosterPopoverTitle" class="font-extrabold text-[11px] text-slate-800 dark:text-white truncate">—</span>
+        <span id="rosterPopoverCurrent" class="px-1.5 py-0.5 rounded-md border text-[10px] font-mono font-extrabold shrink-0">—</span>
       </div>
+      <button type="button" onclick="closeRosterQuickPopover()" class="w-6 h-6 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 flex items-center justify-center text-base font-bold leading-none cursor-pointer shrink-0" title="Đóng">&times;</button>
+    </div>
 
-      <div class="space-y-3.5 text-xs">
-        <!-- 1. Ca làm việc -->
-        <div class="space-y-1.5">
-          <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide">1. Ca làm việc</div>
-          <div id="rosterCellShiftBtns" class="grid grid-cols-4 gap-1.5"></div>
-        </div>
+    <!-- 1. Ca làm việc (bấm lưu tức thì) -->
+    <div class="space-y-1">
+      <div class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Ca làm việc</div>
+      <div id="rosterPopoverShiftBtns" class="grid grid-cols-4 gap-1.5"></div>
+    </div>
 
-        <!-- 2. Tăng ca (OT) -->
-        <div class="space-y-1.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] font-bold text-orange-600 dark:text-orange-400 uppercase tracking-wide">2. Tăng ca (OT)</span>
-            <input type="number" id="inputRosterCellCustomOt" min="0" max="16" step="0.5" inputmode="decimal" oninput="onRosterCellCustomOtInput()" placeholder="Giờ khác..." class="w-24 px-2 py-1 rounded-lg border border-orange-200 dark:border-orange-800 bg-orange-50/60 dark:bg-orange-950/30 font-mono font-bold text-orange-700 dark:text-orange-300 text-center text-[11px] focus:outline-none focus:border-orange-500" />
-          </div>
-          <div id="rosterCellOtBtns" class="grid grid-cols-6 gap-1.5"></div>
-        </div>
-
-        <!-- 3. Nghỉ / OFF -->
-        <div class="space-y-1.5">
-          <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide">3. Nghỉ / OFF</div>
-          <div id="rosterCellOffBtns" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5"></div>
-        </div>
-
-        <!-- Xem trước kết quả -->
-        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-          <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Kết quả lưu:</span>
-          <div id="rosterCellEditorPreview" class="text-xs font-extrabold">—</div>
-        </div>
+    <!-- 2. Tăng ca OT (bấm lưu tức thì) -->
+    <div class="space-y-1">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[10px] font-bold text-orange-600 dark:text-orange-400 uppercase tracking-wide">Tăng ca (OT)</span>
+        <input type="number" id="inputRosterPopoverCustomOt" min="0" max="16" step="0.5" inputmode="decimal" oninput="onRosterPopoverCustomOtInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();closeRosterQuickPopover();}" placeholder="Giờ khác" class="w-20 px-2 py-0.5 rounded-lg border border-orange-200 dark:border-orange-800 bg-orange-50/60 dark:bg-orange-950/30 font-mono font-bold text-orange-700 dark:text-orange-300 text-center text-[11px] focus:outline-none focus:border-orange-500" />
       </div>
+      <div id="rosterPopoverOtBtns" class="grid grid-cols-6 gap-1"></div>
+    </div>
 
-      <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-        <button type="button" onclick="clearRosterCellEditorValue()" class="px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer">🧹 Xóa ô</button>
-        <div class="flex items-center gap-2 ml-auto">
-          <button type="button" onclick="closeModal('modalRosterCellEditor')" class="px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer">Hủy</button>
-          <button type="button" onclick="saveRosterCellEditor()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl text-xs font-bold shadow-sm cursor-pointer">💾 Lưu trạng thái</button>
-        </div>
+    <!-- 3. Nghỉ / OFF (bấm lưu tức thì & tự đóng) -->
+    <div class="space-y-1">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Nghỉ / OFF</span>
+        <span class="text-[9px] text-slate-400">bấm là lưu &amp; đóng</span>
       </div>
+      <div id="rosterPopoverOffBtns" class="grid grid-cols-3 gap-1.5"></div>
+    </div>
+
+    <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+      <button type="button" onclick="clearRosterPopoverCell()" class="px-2.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[11px] font-bold cursor-pointer">🧹 Xóa ô</button>
+      <button type="button" onclick="closeRosterQuickPopover()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-200 dark:hover:bg-white text-white dark:text-slate-900 text-[11px] font-bold cursor-pointer">Xong</button>
     </div>
   </div>
   <!-- MODAL: XEM ẢNH NHẬN CÁP -->
@@ -3122,7 +3113,7 @@
   <script src="js/sync-sheets.js?v=20261228_1"></script>
   <script src="js/stock-bom.js?v=20261229_3"></script>
   <script src="js/schedule.js?v=20261228_3"></script>
-  <script src="js/roster.js?v=20261230_4"></script>
+  <script src="js/roster.js?v=20261230_5"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
   <script src="js/app.js?v=20261229_2"></script>
 </body>
