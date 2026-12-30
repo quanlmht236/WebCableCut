@@ -47,6 +47,7 @@
         { id: 'st_2', lotId: 'DRUM-2026-002', cableCode: 'CABLE-24F-OM4', totalMeters: 20000, allocatedMeters: 0, date: '2026-10-26', note: 'Cuộn cáp 24F OM4' }
       ],
       stockWoBomList: [],
+      stockTrash: [],
       staffList: JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST)),
       staffRoster: {},
       wos: [
@@ -156,6 +157,9 @@
       if (!Array.isArray(AppState.stockWoBomList)) {
         AppState.stockWoBomList = [];
       }
+      if (!Array.isArray(AppState.stockTrash)) {
+        AppState.stockTrash = [];
+      }
       if (!Array.isArray(AppState.staffList) || AppState.staffList.length === 0) {
         AppState.staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST));
       }
@@ -206,6 +210,7 @@ function loadState() {
             if (Array.isArray(parsed.cableCatalog)) AppState.cableCatalog = parsed.cableCatalog;
             if (Array.isArray(parsed.stock)) AppState.stock = parsed.stock;
             if (Array.isArray(parsed.stockWoBomList)) AppState.stockWoBomList = parsed.stockWoBomList;
+            if (Array.isArray(parsed.stockTrash)) AppState.stockTrash = parsed.stockTrash;
             if (Array.isArray(parsed.staffList) && parsed.staffList.length > 0) AppState.staffList = parsed.staffList;
             if (parsed.staffRoster && typeof parsed.staffRoster === 'object' && !Array.isArray(parsed.staffRoster)) AppState.staffRoster = parsed.staffRoster;
             if (Array.isArray(parsed.wos)) {
@@ -568,7 +573,7 @@ function loadState() {
     let workshopConnectionVersion = 0;
 
     const WORKSHOP_FIELDS = [
-      'stock', 'stockWoBomList', 'staffList', 'staffRoster', 'cableCatalog', 'wos', 'schedule', 'machines', 'factoryRules', 'cableRates',
+      'stock', 'stockWoBomList', 'stockTrash', 'staffList', 'staffRoster', 'cableCatalog', 'wos', 'schedule', 'machines', 'factoryRules', 'cableRates',
       'lastSheetSyncTime', 'lastCutProgressSyncTime'
     ];
     const SHARED_SETTINGS_TYPES = {

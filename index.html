@@ -160,6 +160,10 @@
               <span id="badgeMatFanoutCount" class="px-1.5 py-0.2 rounded-full bg-slate-200/80 dark:bg-slate-700 text-[10px] font-mono">0</span>
             </button>
           </div>
+          <button type="button" id="btnOpenStockTrash" onclick="openStockTrashModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5" title="Xem &amp; khôi phục các mục đã xóa trong 30 ngày">
+            <span>🗑️ Thùng rác</span>
+            <span id="badgeStockTrashCount" class="px-1.5 py-0.2 rounded-full bg-slate-200/90 dark:bg-slate-700 text-[10px] font-mono">0</span>
+          </button>
           <button type="button" id="btnOpenAddStock" onclick="openAddStockModal()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer flex items-center gap-1.5">
             <span id="btnOpenAddStockLabel">+ Nhận Cáp (Chi Tiết)</span>
           </button>
@@ -260,11 +264,20 @@
                 <label class="block text-[11px] font-bold text-slate-600 mb-1">Ngày giờ nhận *</label>
                 <input type="datetime-local" id="quickReceiveDate" required class="w-full min-h-[40px] sm:min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold focus:outline-none focus:border-emerald-500" />
               </div>
-              <div class="col-span-2 sm:col-span-3 sm:order-3">
-                <label class="block text-[11px] font-bold text-slate-600 mb-1">Số mét (m) *</label>
-                <input type="number" id="quickReceiveMeters" min="0.1" step="any" inputmode="decimal" required placeholder="vd: 5000" class="w-full min-h-[40px] sm:min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-bold text-emerald-700 focus:outline-none focus:border-emerald-500" />
+              <div class="col-span-2 sm:col-span-4 sm:order-3">
+                <div class="flex items-center justify-between gap-1 mb-1">
+                  <label id="labelQuickReceiveLength" for="quickReceiveMeters" class="block text-[11px] font-bold text-slate-600">Số mét (m) *</label>
+                  <span id="quickReceiveUnitPreview" class="hidden text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-700/70 px-1.5 py-0.2 rounded-md whitespace-nowrap"></span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <input type="number" id="quickReceiveMeters" min="0.01" step="any" inputmode="decimal" required oninput="updateStockReceiveUnitPreview('quick')" placeholder="vd: 5000" class="flex-1 min-w-0 min-h-[40px] sm:min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-bold text-emerald-700 focus:outline-none focus:border-emerald-500" />
+                  <div class="inline-flex p-0.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+                    <button type="button" id="btnQuickReceiveUnitM" onclick="setStockReceiveUnit('quick', 'm')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 text-white shadow-2xs cursor-pointer transition-colors">m</button>
+                    <button type="button" id="btnQuickReceiveUnitFt" onclick="setStockReceiveUnit('quick', 'ft')" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors">ft</button>
+                  </div>
+                </div>
               </div>
-              <div class="col-span-2 sm:col-span-5 sm:order-2 relative" data-cable-combo="quick">
+              <div class="col-span-2 sm:col-span-4 sm:order-2 relative" data-cable-combo="quick">
                 <label id="labelQuickReceiveCode" class="block text-[11px] font-bold text-slate-600 mb-1">Mã cáp (gõ tìm / chọn) *</label>
                 <div class="relative">
                   <input type="text" id="quickReceiveCable" autocomplete="off" required
@@ -325,8 +338,23 @@
             </div>
           </form>
 
-          <!-- Danh sách nhận cáp nhóm theo ngày -->
-          <div id="dailyReceiveList" class="p-3 sm:p-4 space-y-3 max-h-[540px] overflow-y-auto custom-scroll rounded-b-2xl"></div>
+          <!-- Thanh công cụ gom nhóm & tìm kiếm nhanh Phần 1 -->
+          <div class="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="inline-flex p-0.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-0.5 shrink-0">
+              <button type="button" id="btnStockViewByCode" onclick="setDailyReceiveViewMode('code')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-2xs cursor-pointer transition-colors">📦 Theo mã</button>
+              <button type="button" id="btnStockViewByDate" onclick="setDailyReceiveViewMode('date')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors">📅 Theo ngày</button>
+            </div>
+            <div class="flex items-center gap-1.5 flex-1 min-w-[180px] sm:max-w-[300px]">
+              <div class="relative flex-1 min-w-0">
+                <input type="text" id="inputSearchDailyReceive" oninput="onDailyReceiveSearchInput()" placeholder="Tìm mã, người nhận, ghi chú..." class="w-full pl-2.5 pr-7 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-medium focus:outline-none focus:border-emerald-500" />
+                <button type="button" id="btnClearDailyReceiveSearch" onclick="clearDailyReceiveSearch()" class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full text-slate-400 hover:text-rose-500 flex items-center justify-center cursor-pointer text-sm font-bold" title="Xóa tìm kiếm">&times;</button>
+              </div>
+              <button type="button" id="btnToggleAllStockGroups" onclick="toggleAllStockGroups()" class="hidden px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors">Mở tất cả</button>
+            </div>
+          </div>
+
+          <!-- Danh sách nhận cáp gom theo mã / ngày -->
+          <div id="dailyReceiveList" class="p-3 sm:p-4 space-y-2.5 max-h-[540px] overflow-y-auto custom-scroll rounded-b-2xl"></div>
         </div>
 
         <!-- PHẦN 2: TỔNG BOM CỦA LIST WO -->
@@ -337,7 +365,7 @@
                 <span id="woBomSectionTitle">📋 Phần 2: Tổng BOM Của List WO</span>
                 <span id="badgeWoBomCount" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">0 WO</span>
               </h3>
-              <p class="text-[11px] text-slate-400 mt-0.5">Chọn WO có sẵn hoặc nhập tay WO + số mét cần</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Chọn WO có sẵn hoặc nhập tay WO + chiều dài (m / ft)</p>
             </div>
           </div>
 
@@ -350,7 +378,7 @@
                 📌 Chọn theo WO
               </button>
               <button type="button" id="btnBomModeManual" onclick="setWoBomInputMode('manual')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 transition-all cursor-pointer">
-                ✍️ Nhập WO + Số Mét
+                ✍️ Nhập WO + m / ft
               </button>
             </div>
 
@@ -367,13 +395,22 @@
                 </div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                <div class="sm:col-span-5">
+                <div class="sm:col-span-4">
                   <label id="labelBomSelectCode" class="block text-[11px] font-bold text-slate-600 mb-1">Mã cáp (tự lấy theo WO)</label>
                   <input type="text" id="bomSelectCable" list="stockMaterialCodeDatalist" autocomplete="off" placeholder="Chọn hoặc gõ mã..." class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-semibold focus:outline-none focus:border-blue-500" />
                 </div>
-                <div class="sm:col-span-4">
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Số mét BOM (m) *</label>
-                  <input type="number" id="bomSelectMeters" min="0.1" step="any" required placeholder="Tự tính từ WO" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-bold text-blue-700 focus:outline-none focus:border-blue-500" />
+                <div class="sm:col-span-5">
+                  <div class="flex items-center justify-between gap-1 mb-1">
+                    <label id="labelBomSelectLength" for="bomSelectMeters" class="block text-[11px] font-bold text-slate-600">Chiều dài (m) *</label>
+                    <span id="bomSelectUnitPreview" class="hidden text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-700/70 px-1.5 py-0.2 rounded-md whitespace-nowrap"></span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <input type="number" id="bomSelectMeters" min="0.01" step="any" inputmode="decimal" required oninput="updateWoBomUnitPreview('select')" placeholder="Tự tính từ WO" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-bold text-blue-700 focus:outline-none focus:border-blue-500" />
+                    <div class="inline-flex p-0.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+                      <button type="button" id="btnBomSelectUnitM" onclick="setWoBomUnit('select', 'm')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white shadow-2xs cursor-pointer transition-colors">m</button>
+                      <button type="button" id="btnBomSelectUnitFt" onclick="setWoBomUnit('select', 'ft')" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors">ft</button>
+                    </div>
+                  </div>
                 </div>
                 <div class="sm:col-span-3">
                   <button type="submit" class="w-full py-1.5 px-3 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer">
@@ -383,31 +420,52 @@
               </div>
             </form>
 
-            <!-- Chế độ 2: Nhập tay WO + Số Mét -->
-            <form id="bomPanelManual" onsubmit="addWoBomManual(event)" class="hidden space-y-2.5">
+            <!-- Chế độ 2: Nhập tay WO + m / ft (hoặc sửa trực tiếp) -->
+            <form id="bomPanelManual" onsubmit="addWoBomManual(event)" onkeydown="if(event.key==='Escape') cancelEditWoBom()" class="hidden space-y-2.5">
+              <div id="bomManualEditBanner" class="hidden flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/80 dark:border-amber-700/70 text-[11px]">
+                <span class="font-bold text-amber-800 dark:text-amber-300 truncate">
+                  ✏️ Đang sửa WO <span id="bomManualEditTarget" class="font-mono"></span>
+                </span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" id="btnDeleteWoBomInEdit" onclick="deleteEditingWoBomItem()" class="px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold text-[10px] cursor-pointer shrink-0">
+                    🗑️ Xóa vào Thùng rác
+                  </button>
+                  <button type="button" onclick="cancelEditWoBom()" class="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-800 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-700 font-bold text-[10px] cursor-pointer shrink-0">
+                    ✕ Hủy sửa
+                  </button>
+                </div>
+              </div>
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                <div class="sm:col-span-4">
+                <div class="sm:col-span-3">
                   <label class="block text-[11px] font-bold text-slate-600 mb-1">Số WO *</label>
                   <input type="text" id="bomManualWo" required placeholder="vd: 425999" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-bold focus:outline-none focus:border-blue-500" />
                 </div>
-                <div class="sm:col-span-5">
+                <div class="sm:col-span-4">
                   <label id="labelBomManualCode" class="block text-[11px] font-bold text-slate-600 mb-1">Mã cáp *</label>
                   <input type="text" id="bomManualCable" list="stockMaterialCodeDatalist" autocomplete="off" required placeholder="Gõ hoặc chọn mã..." class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-semibold focus:outline-none focus:border-blue-500" />
                 </div>
-                <div class="sm:col-span-3">
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Số mét (m) *</label>
-                  <input type="number" id="bomManualMeters" min="0.1" step="any" required placeholder="vd: 3500" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-bold text-blue-700 focus:outline-none focus:border-blue-500" />
+                <div class="sm:col-span-5">
+                  <div class="flex items-center justify-between gap-1 mb-1">
+                    <label id="labelBomManualLength" for="bomManualMeters" class="block text-[11px] font-bold text-slate-600">Chiều dài (m) *</label>
+                    <span id="bomManualUnitPreview" class="hidden text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-700/70 px-1.5 py-0.2 rounded-md whitespace-nowrap"></span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <input type="number" id="bomManualMeters" min="0.01" step="any" inputmode="decimal" required oninput="updateWoBomUnitPreview('manual')" placeholder="vd: 3500" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-mono font-bold text-blue-700 focus:outline-none focus:border-blue-500" />
+                    <div class="inline-flex p-0.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+                      <button type="button" id="btnBomManualUnitM" onclick="setWoBomUnit('manual', 'm')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white shadow-2xs cursor-pointer transition-colors">m</button>
+                      <button type="button" id="btnBomManualUnitFt" onclick="setWoBomUnit('manual', 'ft')" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors">ft</button>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                <div class="sm:col-span-9">
+                <div class="sm:col-span-8">
                   <label class="block text-[11px] font-bold text-slate-600 mb-1">Ghi chú (tùy chọn)</label>
                   <input type="text" id="bomManualNote" placeholder="P/N hoặc ghi chú bổ sung..." class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500" />
                 </div>
-                <div class="sm:col-span-3">
-                  <button type="submit" class="w-full py-1.5 px-3 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer">
-                    + Thêm
-                  </button>
+                <div class="sm:col-span-4 flex items-center gap-1.5">
+                  <button type="button" id="btnBomManualCancel" onclick="cancelEditWoBom()" class="hidden px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold transition-all cursor-pointer shrink-0">Hủy</button>
+                  <button type="submit" id="btnBomManualSubmit" class="flex-1 py-1.5 px-3 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer">+ Thêm</button>
                 </div>
               </div>
             </form>
@@ -1376,8 +1434,17 @@
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
-            <label class="font-semibold text-slate-700 block mb-1">Số Mét Nhận (m) *</label>
-            <input type="number" id="inputStockMeters" inputmode="decimal" placeholder="vd: 5000" class="w-full min-h-[40px] px-3 py-2 border rounded-xl font-mono focus:outline-none focus:border-blue-500 font-bold text-blue-700" />
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <label id="labelModalStockLength" for="inputStockMeters" class="font-semibold text-slate-700 block">Số Mét Nhận (m) *</label>
+              <span id="modalStockUnitPreview" class="hidden text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-700/70 px-1.5 py-0.2 rounded-md whitespace-nowrap"></span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input type="number" id="inputStockMeters" min="0.01" step="any" inputmode="decimal" oninput="updateStockReceiveUnitPreview('modal')" placeholder="vd: 5000" class="flex-1 min-w-0 min-h-[40px] px-3 py-2 border rounded-xl font-mono focus:outline-none focus:border-blue-500 font-bold text-blue-700" />
+              <div class="inline-flex p-0.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+                <button type="button" id="btnModalStockUnitM" onclick="setStockReceiveUnit('modal', 'm')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 text-white shadow-2xs cursor-pointer transition-colors">m</button>
+                <button type="button" id="btnModalStockUnitFt" onclick="setStockReceiveUnit('modal', 'ft')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors">ft</button>
+              </div>
+            </div>
           </div>
           <div>
             <label class="font-semibold text-slate-700 block mb-1">Ngày Giờ Nhận</label>
@@ -1409,9 +1476,37 @@
           </div>
         </div>
       </div>
-      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-        <button type="button" onclick="closeModal('modalAddStock')" class="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
-        <button type="button" id="btnSaveStockModal" onclick="saveStockForm()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer">Lưu Lô Cáp</button>
+      <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+        <button type="button" id="btnDeleteStockInModal" onclick="deleteStockFromModal()" class="hidden px-3 py-2 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer transition-colors">🗑️ Chuyển vào Thùng rác</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('modalAddStock')" class="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
+          <button type="button" id="btnSaveStockModal" onclick="saveStockForm()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm cursor-pointer">Lưu Lô Cáp</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL: THÙNG RÁC KHO CÁP & WO BOM (XÓA MỀM 30 NGÀY) -->
+  <div id="modalStockTrash" onclick="if(event.target === this) closeModal('modalStockTrash')" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl max-w-2xl w-full p-5 sm:p-6 space-y-4 max-h-[90vh] flex flex-col mobile-safe-bottom">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3 shrink-0">
+        <div>
+          <h3 class="font-extrabold text-sm text-slate-800 dark:text-white flex items-center gap-2">🗑️ Thùng Rác Kho Cáp &amp; WO BOM</h3>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Tự động dọn sau 30 ngày · Khôi phục 1 bấm giữ nguyên ảnh &amp; dữ liệu</p>
+        </div>
+        <button type="button" onclick="closeModal('modalStockTrash')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold px-1 cursor-pointer">&times;</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 shrink-0 text-xs">
+        <button type="button" id="btnTrashFilterALL" onclick="setStockTrashFilter('ALL')" class="px-3 py-1 rounded-xl font-bold bg-slate-800 text-white cursor-pointer transition-colors">Tất cả</button>
+        <button type="button" id="btnTrashFilterSTOCK" onclick="setStockTrashFilter('stock')" class="px-3 py-1 rounded-xl font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition-colors">Nhận Cáp / Fanout</button>
+        <button type="button" id="btnTrashFilterWOBOM" onclick="setStockTrashFilter('woBom')" class="px-3 py-1 rounded-xl font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition-colors">WO BOM</button>
+      </div>
+      <div id="stockTrashList" class="flex-1 min-h-[160px] max-h-[55vh] overflow-y-auto custom-scroll space-y-2 pr-0.5"></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 shrink-0 text-xs">
+        <span id="stockTrashFooterSummary" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">0 mục trong thùng rác</span>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btnRestoreAllTrash" onclick="restoreAllStockTrash()" class="hidden px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer transition-colors">↩️ Khôi phục tất cả</button>
+          <button type="button" id="btnEmptyStockTrash" onclick="emptyStockTrash()" class="hidden px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold cursor-pointer transition-colors">Dọn sạch vĩnh viễn</button>
+        </div>
       </div>
     </div>
   </div>
@@ -2088,6 +2183,11 @@
   <div id="toast" class="fixed bottom-5 right-5 z-[90] flex items-center gap-3 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl transition-all duration-300 transform translate-y-20 opacity-0 pointer-events-none">
     <span id="toastIcon" class="text-lg">✓</span>
     <span id="toastMessage" class="text-xs font-medium">Thông báo thành công</span>
+  </div>
+  <div id="undoSnackbar" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[95] flex items-center gap-3 bg-slate-900 dark:bg-slate-800 text-white border border-slate-700 px-4 py-2.5 rounded-2xl shadow-2xl transition-all duration-300 transform translate-y-24 opacity-0 pointer-events-none max-w-[94vw]">
+    <span id="undoSnackbarText" class="text-xs font-medium truncate">Đã chuyển vào Thùng rác</span>
+    <button type="button" id="btnUndoSnackbarAction" onclick="triggerUndoLastTrash()" class="px-3 py-1 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer shrink-0 transition-colors">↩️ Hoàn tác</button>
+    <button type="button" onclick="hideUndoSnackbar()" class="text-slate-400 hover:text-white text-base font-bold leading-none px-1 cursor-pointer shrink-0" title="Đóng">&times;</button>
   </div>
   <!-- JAVASCRIPT ENGINE -->
 
@@ -2887,7 +2987,7 @@
   <script src="js/auth.js?v=20261217_1"></script>
   <script src="js/google-sheets-api.js?v=20261201_1"></script>
   <script src="js/sync-sheets.js?v=20261228_1"></script>
-  <script src="js/stock-bom.js?v=20261229_2"></script>
+  <script src="js/stock-bom.js?v=20261229_3"></script>
   <script src="js/schedule.js?v=20261228_3"></script>
   <script src="js/roster.js?v=20261229_9"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>

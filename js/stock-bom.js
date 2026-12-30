@@ -131,10 +131,12 @@
           ? 'px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 dark:bg-violet-950/70 dark:text-violet-300 text-[11px] font-bold'
           : 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold';
       }
+      if (typeof syncStockTrashBadge === 'function') syncStockTrashBadge();
     }
 
     function setStockMaterialMode(mode) {
       currentStockMaterial = mode === 'fanout' ? 'fanout' : 'cable';
+      if (typeof cancelEditWoBom === 'function') cancelEditWoBom(true);
       const filterEl = document.getElementById('filterStockCableType');
       if (filterEl) filterEl.value = 'ALL';
       const quickCableEl = document.getElementById('quickReceiveCable');
@@ -203,10 +205,12 @@
       onModalStockMaterialChange();
       if (typeof syncCableClearBtn === 'function') syncCableClearBtn('modal');
       document.getElementById('inputStockMeters').value = '';
+      if (typeof setStockReceiveUnit === 'function') setStockReceiveUnit('modal', 'm');
       document.getElementById('inputStockDate').value = typeof getLocalNowDateTimeISO === 'function' ? getLocalNowDateTimeISO() : '';
       const recEl = document.getElementById('inputStockReceiver');
       if (recEl) recEl.value = getDefaultReceiverName();
       document.getElementById('inputStockNote').value = '';
+      document.getElementById('btnDeleteStockInModal')?.classList.add('hidden');
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(null);
       openModal('modalAddStock');
       setTimeout(() => codeEl?.focus(), 100);
@@ -225,11 +229,19 @@
       document.getElementById('inputStockCableCodeSelect').value = s.cableCode || '';
       onModalStockMaterialChange();
       if (typeof syncCableClearBtn === 'function') syncCableClearBtn('modal');
-      document.getElementById('inputStockMeters').value = s.totalMeters;
+      if (s.inputUnit === 'ft' && Number(s.inputQty) > 0) {
+        document.getElementById('inputStockMeters').value = s.inputQty;
+        if (typeof setStockReceiveUnit === 'function') setStockReceiveUnit('modal', 'ft');
+      } else {
+        document.getElementById('inputStockMeters').value = s.totalMeters;
+        if (typeof setStockReceiveUnit === 'function') setStockReceiveUnit('modal', 'm');
+      }
       document.getElementById('inputStockDate').value = s.receivedAt || (s.date ? `${s.date}T08:00` : (typeof getLocalNowDateTimeISO === 'function' ? getLocalNowDateTimeISO() : ''));
       const recEl = document.getElementById('inputStockReceiver');
       if (recEl) recEl.value = s.receiver || getDefaultReceiverName();
       document.getElementById('inputStockNote').value = s.note || '';
+      const delBtn = document.getElementById('btnDeleteStockInModal');
+      if (delBtn) delBtn.classList.toggle('hidden', !canModifyStockItem(s));
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(s);
       openModal('modalAddStock');
       if (s.hasPhoto || s.photoUrl) {
@@ -244,6 +256,453 @@
         }
       }
     }
+    const STOCK_TRASH_RETENTION_DAYS = 30;
+    let _dailyReceiveViewMode = 'code'; // 'code' | 'date'
+    let _dailyReceiveSearch = '';
+    const _expandedStockGroups = new Set();
+    let _currentVisibleStockGroupKeys = [];
+    let _stockTrashFilter = 'ALL'; // 'ALL' | 'stock' | 'woBom'
+    let _undoTrashIds = [];
+    let _undoSnackbarTimer = null;
+
+    function getActiveStockTrashEntries() {
+      const list = Array.isArray(AppState.stockTrash) ? AppState.stockTrash : [];
+      const maxAgeMs = STOCK_TRASH_RETENTION_DAYS * 86400000;
+      const now = Date.now();
+      return list.filter(entry => {
+        if (!entry || !entry.data) return false;
+        const ts = Date.parse(entry.deletedAt || '');
+        if (!Number.isFinite(ts)) return true;
+        return (now - ts) < maxAgeMs;
+      });
+    }
+
+    function pruneExpiredStockTrash() {
+      if (!Array.isArray(AppState.stockTrash) || AppState.stockTrash.length === 0) return false;
+      const maxAgeMs = STOCK_TRASH_RETENTION_DAYS * 86400000;
+      const now = Date.now();
+      const kept = [];
+      const expired = [];
+      AppState.stockTrash.forEach(entry => {
+        const ts = Date.parse(entry?.deletedAt || '');
+        if (!entry || !entry.data || (Number.isFinite(ts) && (now - ts) >= maxAgeMs)) {
+          expired.push(entry);
+        } else {
+          kept.push(entry);
+        }
+      });
+      if (expired.length === 0) return false;
+      expired.forEach(entry => {
+        if (entry?.trashType === 'stock' && entry?.data?.id) {
+          if (window._stockPhotoUploading) window._stockPhotoUploading.delete(entry.data.id);
+          if (window._stockPhotoCache) delete window._stockPhotoCache[entry.data.id];
+          if (entry.data.hasPhoto && typeof deleteStockPhoto === 'function') deleteStockPhoto(entry.data.id);
+        }
+      });
+      AppState.stockTrash = kept;
+      scheduleStockPersist(0);
+      return true;
+    }
+
+    function syncStockTrashBadge() {
+      const count = getActiveStockTrashEntries().length;
+      const btn = document.getElementById('btnOpenStockTrash');
+      const badge = document.getElementById('badgeStockTrashCount');
+      if (badge) {
+        badge.textContent = count;
+        badge.className = count > 0
+          ? 'px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-mono font-bold'
+          : 'px-1.5 py-0.2 rounded-full bg-slate-200/90 dark:bg-slate-700 text-[10px] font-mono';
+      }
+      if (btn) {
+        btn.className = count > 0
+          ? 'px-3 py-1.5 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5'
+          : 'px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5';
+      }
+    }
+
+    function pushToStockTrash(entries) {
+      if (!Array.isArray(AppState.stockTrash)) AppState.stockTrash = [];
+      const nowIso = new Date().toISOString();
+      const deletedBy = (AppState.currentUser?.username || '').trim();
+      const deletedByName = (AppState.currentUser?.name || deletedBy || 'Hệ thống').trim();
+      const createdIds = [];
+      entries.forEach((raw, i) => {
+        if (!raw || !raw.data) return;
+        const trashId = 'tr_' + Date.now() + '_' + i + '_' + Math.floor(Math.random() * 10000);
+        AppState.stockTrash.unshift({
+          id: trashId,
+          trashType: raw.trashType === 'woBom' ? 'woBom' : 'stock',
+          materialType: raw.materialType === 'fanout' ? 'fanout' : 'cable',
+          deletedAt: nowIso,
+          deletedBy,
+          deletedByName,
+          data: JSON.parse(JSON.stringify(raw.data))
+        });
+        createdIds.push(trashId);
+      });
+      return createdIds;
+    }
+
+    function hideUndoSnackbar() {
+      const bar = document.getElementById('undoSnackbar');
+      if (_undoSnackbarTimer) {
+        clearTimeout(_undoSnackbarTimer);
+        _undoSnackbarTimer = null;
+      }
+      if (bar) {
+        bar.classList.add('translate-y-24', 'opacity-0', 'pointer-events-none');
+      }
+    }
+
+    function showUndoSnackbar(message, trashIds) {
+      const ids = Array.isArray(trashIds) ? trashIds.filter(Boolean) : [];
+      if (ids.length === 0) return;
+      _undoTrashIds = ids;
+      const bar = document.getElementById('undoSnackbar');
+      const txt = document.getElementById('undoSnackbarText');
+      if (!bar || !txt) return;
+      txt.textContent = message;
+      bar.classList.remove('translate-y-24', 'opacity-0', 'pointer-events-none');
+      if (_undoSnackbarTimer) clearTimeout(_undoSnackbarTimer);
+      _undoSnackbarTimer = setTimeout(() => {
+        hideUndoSnackbar();
+      }, 8000);
+    }
+
+    function triggerUndoLastTrash() {
+      const ids = [..._undoTrashIds];
+      hideUndoSnackbar();
+      if (ids.length === 0) return;
+      const restoredCount = restoreStockTrashEntries(ids);
+      if (restoredCount > 0) {
+        showToast(`Đã hoàn tác & khôi phục ${restoredCount} mục!`, '↩️');
+      } else {
+        showToast('Mục này đã được khôi phục hoặc dọn khỏi Thùng rác.', 'ℹ️');
+      }
+    }
+
+    function canManageTrashEntry(entry) {
+      const u = typeof AppState !== 'undefined' ? AppState.currentUser : null;
+      if (!u) return false;
+      if (u.role === 'admin') return true;
+      const uname = String(u.username || '').trim().toLowerCase();
+      if (entry?.deletedBy && String(entry.deletedBy).trim().toLowerCase() === uname) return true;
+      if (entry?.data?.createdBy && String(entry.data.createdBy).trim().toLowerCase() === uname) return true;
+      return false;
+    }
+
+    function formatTrashDateTimeVN(isoStr) {
+      if (!isoStr) return '---';
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return String(isoStr).slice(0, 16);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${dd}/${mm} ${hh}:${mi}`;
+    }
+
+    function formatShortStockDateTime(receivedAt, dateStr) {
+      const dOnly = extractDateOnly(receivedAt || dateStr);
+      const tOnly = extractTimeOnly(receivedAt || dateStr);
+      const parts = dOnly ? dOnly.split('-') : [];
+      const dm = parts.length === 3 ? `${parts[2]}/${parts[1]}` : '';
+      if (dm && tOnly) return `${dm} ${tOnly}`;
+      return dm || tOnly || '';
+    }
+
+    function restoreStockTrashEntries(trashIds) {
+      const idSet = new Set(Array.isArray(trashIds) ? trashIds : [trashIds]);
+      if (idSet.size === 0 || !Array.isArray(AppState.stockTrash)) return 0;
+      if (!Array.isArray(AppState.stock)) AppState.stock = [];
+      if (!Array.isArray(AppState.stockWoBomList)) AppState.stockWoBomList = [];
+
+      const stockIds = new Set(AppState.stock.map(x => x?.id));
+      const bomIds = new Set(AppState.stockWoBomList.map(x => x?.id));
+      const remaining = [];
+      let restored = 0;
+
+      AppState.stockTrash.forEach(entry => {
+        if (!idSet.has(entry?.id)) {
+          remaining.push(entry);
+          return;
+        }
+        const item = entry.data ? JSON.parse(JSON.stringify(entry.data)) : null;
+        if (!item) return;
+        if (entry.trashType === 'woBom') {
+          if (!item.id) item.id = 'wb_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+          if (!bomIds.has(item.id)) {
+            AppState.stockWoBomList.push(item);
+            bomIds.add(item.id);
+          }
+          restored++;
+        } else {
+          if (!item.id) item.id = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+          if (!stockIds.has(item.id)) {
+            AppState.stock.push(item);
+            stockIds.add(item.id);
+          }
+          restored++;
+        }
+      });
+
+      if (restored === 0) return 0;
+      AppState.stockTrash = remaining;
+      syncStockMaterialLabels();
+      renderStockCompareTable();
+      renderDailyReceiveList();
+      renderWoBomListTable();
+      if (typeof renderCableDropdowns === 'function') renderCableDropdowns();
+      if (typeof updateKPIs === 'function') updateKPIs();
+      const trashModal = document.getElementById('modalStockTrash');
+      if (trashModal && !trashModal.classList.contains('hidden')) renderStockTrashList();
+      scheduleStockPersist(0);
+      return restored;
+    }
+
+    function restoreStockTrashItem(trashId) {
+      const count = restoreStockTrashEntries([trashId]);
+      if (count > 0) showToast('Đã khôi phục dữ liệu thành công!', '↩️');
+    }
+
+    function restoreAllStockTrash() {
+      const entries = getActiveStockTrashEntries().filter(entry => {
+        if (_stockTrashFilter === 'stock') return entry.trashType === 'stock';
+        if (_stockTrashFilter === 'woBom') return entry.trashType === 'woBom';
+        return true;
+      });
+      if (entries.length === 0) return;
+      const count = restoreStockTrashEntries(entries.map(e => e.id));
+      if (count > 0) showToast(`Đã khôi phục ${count} mục từ Thùng rác!`, '↩️');
+    }
+
+    async function permanentlyDeleteTrashItem(trashId) {
+      const list = Array.isArray(AppState.stockTrash) ? AppState.stockTrash : [];
+      const entry = list.find(x => x?.id === trashId);
+      if (!entry) return;
+      if (!canManageTrashEntry(entry)) {
+        showToast('Chỉ người xóa, người tạo hoặc Admin mới xóa vĩnh viễn được!', '🔒');
+        return;
+      }
+      const isWo = entry.trashType === 'woBom';
+      const label = isWo ? `WO ${entry.data?.woNumber || ''}` : `${entry.data?.cableCode || ''} (+${Number(entry.data?.totalMeters || 0).toLocaleString()}m)`;
+      const ok = await openConfirmDialog({
+        title: `Xóa vĩnh viễn ${label}?`,
+        subtitle: 'Hành động này không thể hoàn tác. Ảnh đính kèm cục bộ (nếu có) cũng sẽ bị xóa.',
+        confirmText: '🗑️ Xóa Vĩnh Viễn',
+        confirmIcon: '⚠️',
+        confirmType: 'danger'
+      });
+      if (!ok) return;
+      AppState.stockTrash = list.filter(x => x?.id !== trashId);
+      if (entry.trashType === 'stock' && entry.data?.id) {
+        if (window._stockPhotoUploading) window._stockPhotoUploading.delete(entry.data.id);
+        if (window._stockPhotoCache) delete window._stockPhotoCache[entry.data.id];
+        if (entry.data.hasPhoto && typeof deleteStockPhoto === 'function') deleteStockPhoto(entry.data.id);
+      }
+      syncStockTrashBadge();
+      renderStockTrashList();
+      scheduleStockPersist(0);
+      showToast('Đã xóa vĩnh viễn khỏi Thùng rác.', '🗑️');
+    }
+
+    async function emptyStockTrash() {
+      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') {
+        showToast('Chỉ Admin mới có quyền dọn sạch Thùng rác!', '🔒');
+        return;
+      }
+      const list = Array.isArray(AppState.stockTrash) ? AppState.stockTrash : [];
+      if (list.length === 0) return;
+      const ok = await openConfirmDialog({
+        title: `Dọn sạch ${list.length} mục trong Thùng rác?`,
+        subtitle: 'Toàn bộ các mục đang lưu trong Thùng rác sẽ bị xóa vĩnh viễn và KHÔNG thể khôi phục.',
+        confirmText: '🗑️ Dọn Sạch Vĩnh Viễn',
+        confirmIcon: '⚠️',
+        confirmType: 'danger'
+      });
+      if (!ok) return;
+      list.forEach(entry => {
+        if (entry?.trashType === 'stock' && entry?.data?.id) {
+          if (window._stockPhotoUploading) window._stockPhotoUploading.delete(entry.data.id);
+          if (window._stockPhotoCache) delete window._stockPhotoCache[entry.data.id];
+          if (entry.data.hasPhoto && typeof deleteStockPhoto === 'function') deleteStockPhoto(entry.data.id);
+        }
+      });
+      AppState.stockTrash = [];
+      syncStockTrashBadge();
+      renderStockTrashList();
+      scheduleStockPersist(0);
+      showToast('Đã dọn sạch Thùng rác!', '🗑️');
+    }
+
+    function openStockTrashModal() {
+      pruneExpiredStockTrash();
+      syncStockTrashBadge();
+      setStockTrashFilter(_stockTrashFilter || 'ALL');
+      openModal('modalStockTrash');
+    }
+
+    function setStockTrashFilter(filter) {
+      _stockTrashFilter = (filter === 'stock' || filter === 'woBom') ? filter : 'ALL';
+      const activeCls = 'px-3 py-1 rounded-xl font-bold bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 cursor-pointer transition-colors';
+      const idleCls = 'px-3 py-1 rounded-xl font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition-colors';
+      const bAll = document.getElementById('btnTrashFilterALL');
+      const bStk = document.getElementById('btnTrashFilterSTOCK');
+      const bBom = document.getElementById('btnTrashFilterWOBOM');
+      if (bAll) bAll.className = _stockTrashFilter === 'ALL' ? activeCls : idleCls;
+      if (bStk) bStk.className = _stockTrashFilter === 'stock' ? activeCls : idleCls;
+      if (bBom) bBom.className = _stockTrashFilter === 'woBom' ? activeCls : idleCls;
+      renderStockTrashList();
+    }
+
+    function renderStockTrashList() {
+      const container = document.getElementById('stockTrashList');
+      const summaryEl = document.getElementById('stockTrashFooterSummary');
+      const btnRestoreAll = document.getElementById('btnRestoreAllTrash');
+      const btnEmpty = document.getElementById('btnEmptyStockTrash');
+      if (!container) return;
+
+      const allEntries = getActiveStockTrashEntries().sort((a, b) => String(b.deletedAt || '').localeCompare(String(a.deletedAt || '')));
+      const filtered = allEntries.filter(entry => {
+        if (_stockTrashFilter === 'stock') return entry.trashType === 'stock';
+        if (_stockTrashFilter === 'woBom') return entry.trashType === 'woBom';
+        return true;
+      });
+
+      const isAdmin = AppState.currentUser?.role === 'admin';
+      if (summaryEl) summaryEl.textContent = `${filtered.length} / ${allEntries.length} mục đang lưu (giữ ${STOCK_TRASH_RETENTION_DAYS} ngày)`;
+      if (btnRestoreAll) btnRestoreAll.classList.toggle('hidden', filtered.length === 0);
+      if (btnEmpty) btnEmpty.classList.toggle('hidden', !isAdmin || allEntries.length === 0);
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="py-10 text-center text-xs text-slate-400">✨ Thùng rác đang trống. Không có dữ liệu nào bị xóa gần đây.</div>`;
+        return;
+      }
+
+      const now = Date.now();
+      container.innerHTML = filtered.map(entry => {
+        const d = entry.data || {};
+        const isWo = entry.trashType === 'woBom';
+        const isFanout = entry.materialType === 'fanout';
+        const delTs = Date.parse(entry.deletedAt || '');
+        const daysLeft = Number.isFinite(delTs)
+          ? Math.max(1, STOCK_TRASH_RETENTION_DAYS - Math.floor((now - delTs) / 86400000))
+          : STOCK_TRASH_RETENTION_DAYS;
+        const typeBadge = isWo
+          ? `<span class="px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-sky-300 font-bold text-[10px]">WO BOM${isFanout ? ' · Fanout' : ''}</span>`
+          : (isFanout
+              ? `<span class="px-2 py-0.5 rounded-md bg-violet-100 dark:bg-violet-950/70 text-violet-800 dark:text-violet-300 font-bold text-[10px]">Nhận Fanout</span>`
+              : `<span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 font-bold text-[10px]">Nhận Cáp</span>`);
+        const metersVal = isWo ? Number(d.meters || 0) : Number(d.totalMeters || 0);
+        const ftBadge = d.inputUnit === 'ft' && Number(d.inputQty) > 0
+          ? `<span class="px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700 font-mono text-[10px] font-bold">${Number(d.inputQty).toLocaleString()} ft</span>`
+          : '';
+        const photoTag = (!isWo && (d.hasPhoto || d.photoUrl))
+          ? `<span class="text-[10px] font-semibold text-sky-600 dark:text-sky-400">📷 Có ảnh</span>`
+          : '';
+        const canPurge = canManageTrashEntry(entry);
+
+        return `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 text-xs">
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${typeBadge}
+                ${isWo ? `<span class="font-mono font-bold text-slate-900 dark:text-white">WO ${escapeHtml(d.woNumber || '-')}</span>` : ''}
+                <span class="font-mono font-bold text-slate-700 dark:text-slate-200">${escapeHtml(d.cableCode || '-')}</span>
+                <span class="font-mono font-extrabold text-emerald-600 dark:text-emerald-400">${metersVal.toLocaleString()} m</span>
+                ${ftBadge}
+                ${photoTag}
+              </div>
+              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                <span>🗑️ Xóa bởi <b>${escapeHtml(entry.deletedByName || 'Hệ thống')}</b> lúc ${escapeHtml(formatTrashDateTimeVN(entry.deletedAt))}</span>
+                <span class="text-amber-600 dark:text-amber-400 font-semibold">Còn ${daysLeft} ngày</span>
+                ${d.note ? `<span class="truncate max-w-[200px]" title="${escapeHtml(d.note)}">• ${escapeHtml(d.note)}</span>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-trash-id="${escapeHtml(entry.id)}" onclick="restoreStockTrashItem(this.dataset.trashId)" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer transition-colors whitespace-nowrap">↩️ Khôi phục</button>
+              ${canPurge ? `<button type="button" data-trash-id="${escapeHtml(entry.id)}" onclick="permanentlyDeleteTrashItem(this.dataset.trashId)" class="px-2 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold text-[11px] cursor-pointer transition-colors" title="Xóa vĩnh viễn">✕</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function setDailyReceiveViewMode(mode) {
+      _dailyReceiveViewMode = mode === 'date' ? 'date' : 'code';
+      const activeCls = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-2xs cursor-pointer transition-colors';
+      const idleCls = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors';
+      const bCode = document.getElementById('btnStockViewByCode');
+      const bDate = document.getElementById('btnStockViewByDate');
+      if (bCode) bCode.className = _dailyReceiveViewMode === 'code' ? activeCls : idleCls;
+      if (bDate) bDate.className = _dailyReceiveViewMode === 'date' ? activeCls : idleCls;
+      renderDailyReceiveList();
+    }
+
+    function onDailyReceiveSearchInput() {
+      const inp = document.getElementById('inputSearchDailyReceive');
+      _dailyReceiveSearch = (inp?.value || '').trim().toLowerCase();
+      const clr = document.getElementById('btnClearDailyReceiveSearch');
+      if (clr) clr.classList.toggle('hidden', !_dailyReceiveSearch);
+      renderDailyReceiveList();
+    }
+
+    function clearDailyReceiveSearch() {
+      const inp = document.getElementById('inputSearchDailyReceive');
+      if (inp) inp.value = '';
+      _dailyReceiveSearch = '';
+      const clr = document.getElementById('btnClearDailyReceiveSearch');
+      if (clr) clr.classList.add('hidden');
+      renderDailyReceiveList();
+    }
+
+    function toggleStockGroup(groupKey) {
+      if (!groupKey) return;
+      if (_expandedStockGroups.has(groupKey)) _expandedStockGroups.delete(groupKey);
+      else _expandedStockGroups.add(groupKey);
+      renderDailyReceiveList();
+    }
+
+    function toggleAllStockGroups() {
+      const keys = _currentVisibleStockGroupKeys || [];
+      if (keys.length === 0) return;
+      const hasAnyOpen = keys.some(k => _expandedStockGroups.has(k));
+      if (hasAnyOpen) {
+        keys.forEach(k => _expandedStockGroups.delete(k));
+      } else {
+        keys.forEach(k => _expandedStockGroups.add(k));
+      }
+      renderDailyReceiveList();
+    }
+
+    function focusStockCableGroup(code) {
+      if (!code) return;
+      const key = `code::${String(code).trim().toLowerCase()}`;
+      _dailyReceiveViewMode = 'code';
+      const activeCls = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-2xs cursor-pointer transition-colors';
+      const idleCls = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors';
+      const bCode = document.getElementById('btnStockViewByCode');
+      const bDate = document.getElementById('btnStockViewByDate');
+      if (bCode) bCode.className = activeCls;
+      if (bDate) bDate.className = idleCls;
+      _expandedStockGroups.add(key);
+      renderDailyReceiveList();
+      setTimeout(() => {
+        const safeKey = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(key) : key.replace(/"/g, '\\"');
+        const el = document.querySelector(`[data-stock-group="${safeKey}"]`);
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }, 30);
+    }
+
+    function deleteStockFromModal() {
+      const id = document.getElementById('editStockId')?.value || '';
+      if (!id) return;
+      deleteStock(id);
+    }
+
     async function deleteStock(id) {
       const s = AppState.stock.find(item => item.id === id);
       if (!s) return;
@@ -254,42 +713,46 @@
       const isFanout = getStockItemType(s) === 'fanout';
       const typeLabel = isFanout ? 'Fanout' : 'Lô Cáp';
       const ok = await openConfirmDialog({
-        title: `Xóa ${typeLabel}: ${s.lotId}`,
-        subtitle: `Bạn có chắc chắn muốn xóa đợt nhận ${isFanout ? 'Fanout' : 'cáp'} này khỏi kho xưởng?`,
+        title: `Chuyển ${typeLabel} vào Thùng rác?`,
+        subtitle: `Bạn vẫn có thể khôi phục lại đợt nhận ${isFanout ? 'Fanout' : 'cáp'} này trong ${STOCK_TRASH_RETENTION_DAYS} ngày (giữ nguyên ảnh đính kèm).`,
         itemHtml: `
           <div class="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
-            <div class="font-bold font-mono text-slate-800 dark:text-slate-100">${escapeHtml(s.lotId)} • Mã: ${escapeHtml(s.cableCode)}</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">Chiều dài: ${Number(s.totalMeters).toLocaleString()}m • Nhập: ${s.date || '---'}</div>
+            <div class="font-bold font-mono text-slate-800 dark:text-slate-100">${escapeHtml(s.lotId || '')} • Mã: ${escapeHtml(s.cableCode || '')}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Chiều dài: ${Number(s.totalMeters || 0).toLocaleString()}m${s.inputUnit === 'ft' && Number(s.inputQty) > 0 ? ` (${Number(s.inputQty).toLocaleString()} ft)` : ''} • Nhập: ${s.date || '---'}</div>
           </div>
         `,
-        confirmText: `🗑️ Xác Nhận Xóa ${typeLabel}`,
+        confirmText: '🗑️ Chuyển vào Thùng rác',
         confirmIcon: isFanout ? '🔌' : '📦',
         confirmType: 'danger'
       });
       if (!ok) return;
+      const trashIds = pushToStockTrash([{ trashType: 'stock', materialType: getStockItemType(s), data: s }]);
       AppState.stock = AppState.stock.filter(item => item.id !== id);
-      if (window._stockPhotoUploading) window._stockPhotoUploading.delete(s.id);
-      if (window._stockPhotoCache) delete window._stockPhotoCache[s.id];
-      if (s.hasPhoto && typeof deleteStockPhoto === 'function') deleteStockPhoto(s.id);
+      if (document.getElementById('editStockId')?.value === id) {
+        closeModal('modalAddStock');
+      }
       syncStockMaterialLabels();
       renderStockCompareTable();
       renderDailyReceiveList();
       if (typeof updateKPIs === 'function') updateKPIs();
       scheduleStockPersist(0);
-      showToast(`Đã xóa ${isFanout ? 'đợt Fanout ' : 'lô cáp '}` + s.lotId, '🗑️');
+      showUndoSnackbar(`Đã chuyển ${s.cableCode} (+${Number(s.totalMeters || 0).toLocaleString()}m) vào Thùng rác`, trashIds);
     }
     function saveStockForm() {
       const id = document.getElementById('editStockId').value;
       const materialType = document.getElementById('inputStockMaterialType')?.value === 'fanout' ? 'fanout' : 'cable';
       const isFanout = materialType === 'fanout';
       const code = (document.getElementById('inputStockCableCodeSelect')?.value || '').trim();
-      const meters = Number(document.getElementById('inputStockMeters').value);
+      const unit = _stockReceiveUnits.modal || 'm';
+      const rawQty = Number(document.getElementById('inputStockMeters').value);
       const rawDateTime = document.getElementById('inputStockDate').value || (typeof getLocalNowDateTimeISO === 'function' ? getLocalNowDateTimeISO() : '');
       const date = extractDateOnly(rawDateTime) || getLocalTodayISO();
       const receivedAt = rawDateTime.includes('T') ? rawDateTime : `${date}T${getLocalNowTimeHM()}`;
       const receiver = (document.getElementById('inputStockReceiver')?.value || '').trim() || getDefaultReceiverName();
       const note = document.getElementById('inputStockNote').value.trim();
-      if (!code || !meters || meters <= 0) { alert(`Vui lòng chọn/nhập mã ${isFanout ? 'Fanout' : 'cáp'} và số mét hợp lệ!`); return; }
+      if (!code || !rawQty || rawQty <= 0 || !Number.isFinite(rawQty)) { alert(`Vui lòng chọn/nhập mã ${isFanout ? 'Fanout' : 'cáp'} và chiều dài (${unit}) hợp lệ!`); return; }
+      const inputQty = normalizeWoBomInputQty(rawQty);
+      const meters = convertWoBomToMeters(rawQty, unit);
       const dParts = date.split('-');
       const ddmm = dParts.length === 3 ? `${dParts[2]}${dParts[1]}` : '0000';
       const autoLot = `${isFanout ? 'FO' : 'NHAN'}-${ddmm}-${Math.floor(100 + Math.random() * 900)}`;
@@ -328,8 +791,8 @@
             window._stockPhotoUploading = window._stockPhotoUploading || new Set();
             window._stockPhotoUploading.add(id);
           }
-          AppState.stock[idx] = { ...AppState.stock[idx], materialType, lotId: lot, cableCode: code, totalMeters: meters, date, receivedAt, receiver, note, hasPhoto, photoUrl, photoPublicId };
-          showToast(`Đã cập nhật đợt nhận ${isFanout ? 'Fanout' : 'cáp'} ${code}${photoUploading ? ' (đang tải ảnh lên mây...)' : ''}`, '✓');
+          AppState.stock[idx] = { ...AppState.stock[idx], materialType, lotId: lot, cableCode: code, totalMeters: meters, inputQty, inputUnit: unit, date, receivedAt, receiver, note, hasPhoto, photoUrl, photoPublicId };
+          showToast(`Đã cập nhật đợt nhận ${isFanout ? 'Fanout' : 'cáp'} ${code} (${meters.toLocaleString()}m${unit === 'ft' ? ` · ${inputQty.toLocaleString()} ft` : ''})${photoUploading ? ' (đang tải ảnh lên mây...)' : ''}`, '✓');
         }
       } else {
         targetId = 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
@@ -343,10 +806,10 @@
         }
         const createdBy = (AppState.currentUser?.username || '').trim();
         const createdByName = (AppState.currentUser?.name || createdBy).trim();
-        AppState.stock.push({ id: targetId, materialType, lotId: autoLot, cableCode: code, totalMeters: meters, allocatedMeters: 0, date, receivedAt, receiver, createdBy, createdByName, note, hasPhoto, photoUrl: '', photoPublicId: '' });
+        AppState.stock.push({ id: targetId, materialType, lotId: autoLot, cableCode: code, totalMeters: meters, inputQty, inputUnit: unit, allocatedMeters: 0, date, receivedAt, receiver, createdBy, createdByName, note, hasPhoto, photoUrl: '', photoPublicId: '' });
         _lastJustAddedStockId = targetId;
         setTimeout(() => { if (_lastJustAddedStockId === targetId) _lastJustAddedStockId = null; }, 650);
-        showToast(`Đã ghi nhận +${meters.toLocaleString()}m ${isFanout ? 'Fanout' : 'cáp'} ${code}${photoUploading ? ' (đang tải ảnh lên mây...)' : ''}`, '✓');
+        showToast(`Đã ghi nhận +${meters.toLocaleString()}m${unit === 'ft' ? ` (${inputQty.toLocaleString()} ft)` : ''} ${isFanout ? 'Fanout' : 'cáp'} ${code}${photoUploading ? ' (đang tải ảnh lên mây...)' : ''}`, '✓');
       }
       if (typeof resetModalStockPhotoState === 'function') resetModalStockPhotoState(null);
       closeModal('modalAddStock');
@@ -937,14 +1400,10 @@
                 standardMeters = Math.round(rawQty * 10000) / 10000;
               }
 
-              // Kiểm tra PN trùng lặp
+              // Kiểm tra PN trùng lặp — KHÔNG cộng dồn (tránh nhân bội khi upload file danh sách WO có nhiều dòng cùng P/N)
               if (seenPns.has(rawPn)) {
                 isDuplicate = true;
                 duplicateCount++;
-                if (validMap[rawPn]) {
-                  validMap[rawPn].m = Math.round((validMap[rawPn].m + standardMeters) * 10000) / 10000;
-                  validMap[rawPn].q = Math.round((validMap[rawPn].q + rawQty) * 10000) / 10000;
-                }
               } else {
                 seenPns.add(rawPn);
                 validMap[rawPn] = {
@@ -1069,7 +1528,7 @@
         } else if (item.isFtToM) {
           statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">✓ Đã đổi FT &rarr; M</span>`;
         } else if (item.isDuplicate) {
-          statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200">✓ Gộp dòng trùng</span>`;
+          statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200">⚠ Trùng P/N (bỏ qua)</span>`;
         } else {
           statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">✓ Chuẩn mét (m)</span>`;
         }
@@ -1357,6 +1816,61 @@
         });
     }
 
+    const _stockReceiveUnits = { quick: 'm', modal: 'm' };
+
+    function setStockReceiveUnit(panel, unit) {
+      const key = panel === 'modal' ? 'modal' : 'quick';
+      const u = unit === 'ft' ? 'ft' : 'm';
+      _stockReceiveUnits[key] = u;
+
+      const btnM = document.getElementById(key === 'modal' ? 'btnModalStockUnitM' : 'btnQuickReceiveUnitM');
+      const btnFt = document.getElementById(key === 'modal' ? 'btnModalStockUnitFt' : 'btnQuickReceiveUnitFt');
+      const isModal = key === 'modal';
+      const padCls = isModal ? 'px-2.5 py-1.5' : 'px-2 py-1';
+      const activeMCls = `${padCls} rounded-lg text-[11px] font-bold ${isModal ? 'bg-blue-600' : 'bg-emerald-600'} text-white shadow-2xs cursor-pointer transition-colors`;
+      const activeFtCls = `${padCls} rounded-lg text-[11px] font-bold bg-amber-500 text-white shadow-2xs cursor-pointer transition-colors`;
+      const idleCls = `${padCls} rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors`;
+      if (btnM) btnM.className = u === 'm' ? activeMCls : idleCls;
+      if (btnFt) btnFt.className = u === 'ft' ? activeFtCls : idleCls;
+
+      const labelEl = document.getElementById(isModal ? 'labelModalStockLength' : 'labelQuickReceiveLength');
+      if (labelEl) {
+        labelEl.textContent = isModal
+          ? (u === 'ft' ? 'Chiều Dài Nhận (ft) *' : 'Số Mét Nhận (m) *')
+          : (u === 'ft' ? 'Chiều dài (ft) *' : 'Số mét (m) *');
+      }
+
+      const inputEl = document.getElementById(isModal ? 'inputStockMeters' : 'quickReceiveMeters');
+      if (inputEl) {
+        inputEl.placeholder = u === 'ft' ? 'vd: 10000 ft' : 'vd: 5000';
+        inputEl.classList.toggle('text-amber-700', u === 'ft');
+        if (isModal) inputEl.classList.toggle('text-blue-700', u !== 'ft');
+        else inputEl.classList.toggle('text-emerald-700', u !== 'ft');
+      }
+
+      updateStockReceiveUnitPreview(key);
+    }
+
+    function updateStockReceiveUnitPreview(panel) {
+      const key = panel === 'modal' ? 'modal' : 'quick';
+      const u = _stockReceiveUnits[key] || 'm';
+      const inputEl = document.getElementById(key === 'modal' ? 'inputStockMeters' : 'quickReceiveMeters');
+      const previewEl = document.getElementById(key === 'modal' ? 'modalStockUnitPreview' : 'quickReceiveUnitPreview');
+      if (!previewEl) return;
+      if (u !== 'ft') {
+        previewEl.classList.add('hidden');
+        previewEl.textContent = '';
+        return;
+      }
+      previewEl.classList.remove('hidden');
+      const val = Number(inputEl?.value);
+      if (Number.isFinite(val) && val > 0) {
+        previewEl.textContent = `= ${convertWoBomToMeters(val, 'ft').toLocaleString()} m`;
+      } else {
+        previewEl.textContent = '× 0.3048 → m';
+      }
+    }
+
     function quickAddDailyCableReceive(e) {
       if (e && e.preventDefault) e.preventDefault();
       const materialType = getCurrentStockMaterial();
@@ -1365,7 +1879,8 @@
       const date = extractDateOnly(rawDateTime) || getLocalTodayISO();
       const receivedAt = rawDateTime.includes('T') ? rawDateTime : `${date}T${getLocalNowTimeHM()}`;
       const code = (document.getElementById('quickReceiveCable')?.value || '').trim();
-      const meters = Number(document.getElementById('quickReceiveMeters')?.value);
+      const unit = _stockReceiveUnits.quick || 'm';
+      const rawQty = Number(document.getElementById('quickReceiveMeters')?.value);
       const receiver = (document.getElementById('quickReceiveReceiver')?.value || '').trim() || getDefaultReceiverName();
       const note = (document.getElementById('quickReceiveNote')?.value || '').trim();
 
@@ -1373,10 +1888,12 @@
         alert(`Vui lòng chọn hoặc nhập mã ${isFanout ? 'Fanout' : 'cáp'}!`);
         return;
       }
-      if (!meters || meters <= 0 || !Number.isFinite(meters)) {
-        alert('Vui lòng nhập số mét nhận hợp lệ (> 0)!');
+      if (!rawQty || rawQty <= 0 || !Number.isFinite(rawQty)) {
+        alert(`Vui lòng nhập chiều dài nhận (${unit}) hợp lệ (> 0)!`);
         return;
       }
+      const inputQty = normalizeWoBomInputQty(rawQty);
+      const meters = convertWoBomToMeters(rawQty, unit);
       const dParts = date.split('-');
       const ddmm = dParts.length === 3 ? `${dParts[2]}${dParts[1]}` : '0000';
       const lot = `${isFanout ? 'FO' : 'NHAN'}-${ddmm}-${Math.floor(100 + Math.random() * 900)}`;
@@ -1399,7 +1916,9 @@
         materialType,
         lotId: lot,
         cableCode: code,
-        totalMeters: Math.round(meters * 10) / 10,
+        totalMeters: meters,
+        inputQty,
+        inputUnit: unit,
         allocatedMeters: 0,
         date,
         receivedAt,
@@ -1423,6 +1942,7 @@
       if (cableEl) cableEl.value = '';
       if (metersEl) metersEl.value = '';
       if (noteEl) noteEl.value = '';
+      updateStockReceiveUnitPreview('quick');
       updateCableDescPreview('quickReceiveCable', 'quickReceiveCableDesc');
       syncCableClearBtn('quick');
       clearQuickReceivePhoto();
@@ -1434,7 +1954,7 @@
       renderDailyReceiveList();
       if (typeof updateKPIs === 'function') updateKPIs();
       if (!wasKnownCode && typeof renderCableDropdowns === 'function') renderCableDropdowns();
-      showToast(`Đã ghi nhận +${meters.toLocaleString()}m ${isFanout ? 'Fanout' : 'cáp'} ${code}${hasPhoto ? ' (đang tải ảnh lên mây...)' : ''}`, isFanout ? '🔌' : '🚚');
+      showToast(`Đã ghi nhận +${meters.toLocaleString()}m${unit === 'ft' ? ` (${inputQty.toLocaleString()} ft)` : ''} ${isFanout ? 'Fanout' : 'cáp'} ${code}${hasPhoto ? ' (đang tải ảnh lên mây...)' : ''}`, isFanout ? '🔌' : '🚚');
 
       // Lưu localStorage + Firestore sau khi khung hình đã vẽ xong
       scheduleStockPersist(0);
@@ -1443,9 +1963,125 @@
       }
     }
 
+    const WO_BOM_FT_TO_M = 0.3048;
+    const _woBomUnits = { select: 'm', manual: 'm' };
+    let _editingWoBomId = null;
+
+    function convertWoBomToMeters(qty, unit) {
+      const num = Number(qty);
+      if (!Number.isFinite(num) || num <= 0) return 0;
+      const raw = unit === 'ft' ? num * WO_BOM_FT_TO_M : num;
+      const r1 = Math.round(raw * 10) / 10;
+      return r1 > 0 ? r1 : Math.round(raw * 100) / 100;
+    }
+
+    function normalizeWoBomInputQty(qty) {
+      const num = Number(qty);
+      if (!Number.isFinite(num) || num <= 0) return 0;
+      return Math.round(num * 100) / 100;
+    }
+
+    function setWoBomUnit(panel, unit) {
+      const key = panel === 'manual' ? 'manual' : 'select';
+      const u = unit === 'ft' ? 'ft' : 'm';
+      _woBomUnits[key] = u;
+
+      const btnM = document.getElementById(key === 'manual' ? 'btnBomManualUnitM' : 'btnBomSelectUnitM');
+      const btnFt = document.getElementById(key === 'manual' ? 'btnBomManualUnitFt' : 'btnBomSelectUnitFt');
+      const activeMCls = 'px-2 py-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white shadow-2xs cursor-pointer transition-colors';
+      const activeFtCls = 'px-2 py-1 rounded-lg text-[11px] font-bold bg-amber-500 text-white shadow-2xs cursor-pointer transition-colors';
+      const idleCls = 'px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors';
+      if (btnM) btnM.className = u === 'm' ? activeMCls : idleCls;
+      if (btnFt) btnFt.className = u === 'ft' ? activeFtCls : idleCls;
+
+      const labelEl = document.getElementById(key === 'manual' ? 'labelBomManualLength' : 'labelBomSelectLength');
+      if (labelEl) labelEl.textContent = u === 'ft' ? 'Chiều dài (ft) *' : 'Chiều dài (m) *';
+
+      const inputEl = document.getElementById(key === 'manual' ? 'bomManualMeters' : 'bomSelectMeters');
+      if (inputEl) {
+        inputEl.placeholder = u === 'ft' ? 'vd: 1000 ft' : (key === 'select' ? 'Tự tính từ WO' : 'vd: 3500');
+        inputEl.classList.toggle('text-amber-700', u === 'ft');
+        inputEl.classList.toggle('text-blue-700', u !== 'ft');
+      }
+
+      updateWoBomUnitPreview(key);
+    }
+
+    function updateWoBomUnitPreview(panel) {
+      const key = panel === 'manual' ? 'manual' : 'select';
+      const u = _woBomUnits[key] || 'm';
+      const inputEl = document.getElementById(key === 'manual' ? 'bomManualMeters' : 'bomSelectMeters');
+      const previewEl = document.getElementById(key === 'manual' ? 'bomManualUnitPreview' : 'bomSelectUnitPreview');
+      if (!previewEl) return;
+      if (u !== 'ft') {
+        previewEl.classList.add('hidden');
+        previewEl.textContent = '';
+        return;
+      }
+      previewEl.classList.remove('hidden');
+      const val = Number(inputEl?.value);
+      if (Number.isFinite(val) && val > 0) {
+        previewEl.textContent = `= ${convertWoBomToMeters(val, 'ft').toLocaleString()} m`;
+      } else {
+        previewEl.textContent = '× 0.3048 → m';
+      }
+    }
+
+    function syncWoBomManualFormMode() {
+      const form = document.getElementById('bomPanelManual');
+      const banner = document.getElementById('bomManualEditBanner');
+      const targetEl = document.getElementById('bomManualEditTarget');
+      const cancelBtn = document.getElementById('btnBomManualCancel');
+      const submitBtn = document.getElementById('btnBomManualSubmit');
+      const highlightClasses = ['p-2.5', 'rounded-xl', 'bg-amber-50/50', 'dark:bg-amber-950/20', 'ring-1', 'ring-amber-300', 'dark:ring-amber-700/70'];
+      const editingItem = _editingWoBomId ? (AppState.stockWoBomList || []).find(x => x.id === _editingWoBomId) : null;
+
+      if (editingItem) {
+        if (banner) banner.classList.remove('hidden');
+        if (targetEl) targetEl.textContent = `${editingItem.woNumber} · ${editingItem.cableCode}`;
+        if (form) form.classList.add(...highlightClasses);
+        if (cancelBtn) cancelBtn.classList.remove('hidden');
+        if (submitBtn) {
+          submitBtn.textContent = '💾 Lưu thay đổi';
+          submitBtn.className = 'flex-1 py-1.5 px-3 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer';
+        }
+      } else {
+        if (banner) banner.classList.add('hidden');
+        if (targetEl) targetEl.textContent = '';
+        if (form) form.classList.remove(...highlightClasses);
+        if (cancelBtn) cancelBtn.classList.add('hidden');
+        if (submitBtn) {
+          submitBtn.textContent = '+ Thêm';
+          submitBtn.className = 'flex-1 py-1.5 px-3 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer';
+        }
+      }
+    }
+
+    function cancelEditWoBom(silent = false) {
+      const wasEditing = Boolean(_editingWoBomId);
+      _editingWoBomId = null;
+      if (wasEditing) {
+        const woEl = document.getElementById('bomManualWo');
+        const cableEl = document.getElementById('bomManualCable');
+        const metersEl = document.getElementById('bomManualMeters');
+        const noteEl = document.getElementById('bomManualNote');
+        if (woEl) woEl.value = '';
+        if (cableEl) cableEl.value = '';
+        if (metersEl) metersEl.value = '';
+        if (noteEl) noteEl.value = '';
+        setWoBomUnit('manual', 'm');
+      }
+      syncWoBomManualFormMode();
+      if (wasEditing && !silent) renderWoBomListTable();
+    }
+
     let _woBomInputMode = 'select';
-    function setWoBomInputMode(mode) {
+    function setWoBomInputMode(mode, opts = {}) {
       _woBomInputMode = mode === 'manual' ? 'manual' : 'select';
+      if (_woBomInputMode !== 'manual' && _editingWoBomId && !opts.keepEdit) {
+        cancelEditWoBom(true);
+        renderWoBomListTable();
+      }
       const pSel = document.getElementById('bomPanelSelect');
       const pMan = document.getElementById('bomPanelManual');
       const bSel = document.getElementById('btnBomModeSelect');
@@ -1458,7 +2094,7 @@
       if (bMan) bMan.className = _woBomInputMode === 'manual' ? activeCls : idleCls;
       if (_woBomInputMode === 'select') {
         renderWoBomPickerOptions();
-      } else {
+      } else if (!opts.keepEdit) {
         setTimeout(() => document.getElementById('bomManualWo')?.focus(), 50);
       }
     }
@@ -1560,6 +2196,8 @@
       if (metersEl) {
         metersEl.value = info.meters > 0 ? info.meters : '';
       }
+      setWoBomUnit('select', 'm');
+      updateWoBomUnitPreview('select');
     }
 
     function addWoBomFromSelect(e) {
@@ -1582,11 +2220,14 @@
         alert('Vui lòng nhập mã Fanout!');
         return;
       }
-      const meters = Number(document.getElementById('bomSelectMeters')?.value);
-      if (!meters || meters <= 0 || !Number.isFinite(meters)) {
-        alert('Vui lòng nhập số mét BOM hợp lệ (> 0)!');
+      const unit = _woBomUnits.select || 'm';
+      const rawQty = Number(document.getElementById('bomSelectMeters')?.value);
+      if (!rawQty || rawQty <= 0 || !Number.isFinite(rawQty)) {
+        alert(`Vui lòng nhập chiều dài BOM (${unit}) hợp lệ (> 0)!`);
         return;
       }
+      const inputQty = normalizeWoBomInputQty(rawQty);
+      const meters = convertWoBomToMeters(rawQty, unit);
 
       const wasKnownCode = getKnownMaterialCodes(materialType).some(c => c.code.toLowerCase() === cableCode.toLowerCase());
       const createdBy = (AppState.currentUser?.username || '').trim();
@@ -1598,7 +2239,9 @@
         woNumber: String(wo.woNumber || '').trim(),
         pn: String(wo.pn || '').trim(),
         cableCode,
-        meters: Math.round(meters * 10) / 10,
+        meters,
+        inputQty,
+        inputUnit: unit,
         source: 'select',
         note: wo.pn ? `P/N: ${wo.pn}` : '',
         createdBy,
@@ -1610,13 +2253,14 @@
       const metersEl = document.getElementById('bomSelectMeters');
       if (sel) sel.value = '';
       if (metersEl) metersEl.value = '';
+      updateWoBomUnitPreview('select');
 
       renderStockCompareTable();
       renderWoBomListTable();
       if (typeof updateKPIs === 'function') updateKPIs();
       if (!wasKnownCode && typeof renderCableDropdowns === 'function') renderCableDropdowns();
       scheduleStockPersist(0);
-      showToast(`Đã thêm WO ${wo.woNumber} (${meters.toLocaleString()}m · ${cableCode}) vào List BOM ${isFanout ? 'Fanout' : 'Cáp'}`, '📋');
+      showToast(`Đã thêm WO ${wo.woNumber} (${meters.toLocaleString()}m${unit === 'ft' ? ` · ${inputQty.toLocaleString()} ft` : ''} · ${cableCode}) vào List BOM ${isFanout ? 'Fanout' : 'Cáp'}`, '📋');
     }
 
     function addWoBomManual(e) {
@@ -1629,7 +2273,8 @@
       const isFanout = materialType === 'fanout';
       const woNumber = (document.getElementById('bomManualWo')?.value || '').trim();
       const cableCode = (document.getElementById('bomManualCable')?.value || '').trim();
-      const meters = Number(document.getElementById('bomManualMeters')?.value);
+      const unit = _woBomUnits.manual || 'm';
+      const rawQty = Number(document.getElementById('bomManualMeters')?.value);
       const note = (document.getElementById('bomManualNote')?.value || '').trim();
 
       if (!woNumber) {
@@ -1640,12 +2285,55 @@
         alert(`Vui lòng nhập mã ${isFanout ? 'Fanout' : 'cáp'}!`);
         return;
       }
-      if (!meters || meters <= 0 || !Number.isFinite(meters)) {
-        alert('Vui lòng nhập số mét hợp lệ (> 0)!');
+      if (!rawQty || rawQty <= 0 || !Number.isFinite(rawQty)) {
+        alert(`Vui lòng nhập chiều dài (${unit}) hợp lệ (> 0)!`);
+        return;
+      }
+      const inputQty = normalizeWoBomInputQty(rawQty);
+      const meters = convertWoBomToMeters(rawQty, unit);
+      const wasKnownCode = getKnownMaterialCodes(materialType).some(c => c.code.toLowerCase() === cableCode.toLowerCase());
+
+      if (_editingWoBomId) {
+        const list = AppState.stockWoBomList || [];
+        const item = list.find(x => x.id === _editingWoBomId);
+        if (!item) {
+          cancelEditWoBom();
+          showToast('WO này không còn tồn tại trong danh sách.', '⚠️');
+          return;
+        }
+        if (!canModifyStockItem(item)) {
+          cancelEditWoBom();
+          showToast('Chỉ người tạo WO này hoặc Admin mới có quyền sửa/xóa!', '🔒');
+          return;
+        }
+        item.woNumber = woNumber;
+        item.cableCode = cableCode;
+        item.meters = meters;
+        item.inputQty = inputQty;
+        item.inputUnit = unit;
+        item.note = note;
+
+        _editingWoBomId = null;
+        const woEl = document.getElementById('bomManualWo');
+        const cableEl = document.getElementById('bomManualCable');
+        const metersEl = document.getElementById('bomManualMeters');
+        const noteEl = document.getElementById('bomManualNote');
+        if (woEl) woEl.value = '';
+        if (cableEl) cableEl.value = '';
+        if (metersEl) metersEl.value = '';
+        if (noteEl) noteEl.value = '';
+        setWoBomUnit('manual', 'm');
+        syncWoBomManualFormMode();
+
+        renderStockCompareTable();
+        renderWoBomListTable();
+        if (typeof updateKPIs === 'function') updateKPIs();
+        if (!wasKnownCode && typeof renderCableDropdowns === 'function') renderCableDropdowns();
+        scheduleStockPersist(0);
+        showToast(`Đã cập nhật WO ${woNumber} → ${meters.toLocaleString()}m${unit === 'ft' ? ` (${inputQty.toLocaleString()} ft)` : ''}`, '✓');
         return;
       }
 
-      const wasKnownCode = getKnownMaterialCodes(materialType).some(c => c.code.toLowerCase() === cableCode.toLowerCase());
       const createdBy = (AppState.currentUser?.username || '').trim();
       const createdByName = (AppState.currentUser?.name || createdBy).trim();
       if (!Array.isArray(AppState.stockWoBomList)) AppState.stockWoBomList = [];
@@ -1655,7 +2343,9 @@
         woNumber,
         pn: '',
         cableCode,
-        meters: Math.round(meters * 10) / 10,
+        meters,
+        inputQty,
+        inputUnit: unit,
         source: 'manual',
         note,
         createdBy,
@@ -1666,6 +2356,7 @@
       document.getElementById('bomManualWo').value = '';
       document.getElementById('bomManualMeters').value = '';
       document.getElementById('bomManualNote').value = '';
+      updateWoBomUnitPreview('manual');
       document.getElementById('bomManualWo')?.focus();
 
       renderStockCompareTable();
@@ -1673,10 +2364,10 @@
       if (typeof updateKPIs === 'function') updateKPIs();
       if (!wasKnownCode && typeof renderCableDropdowns === 'function') renderCableDropdowns();
       scheduleStockPersist(0);
-      showToast(`Đã thêm WO ${woNumber} (${meters.toLocaleString()}m · ${cableCode}) vào List BOM ${isFanout ? 'Fanout' : 'Cáp'}`, '📋');
+      showToast(`Đã thêm WO ${woNumber} (${meters.toLocaleString()}m${unit === 'ft' ? ` · ${inputQty.toLocaleString()} ft` : ''} · ${cableCode}) vào List BOM ${isFanout ? 'Fanout' : 'Cáp'}`, '📋');
     }
 
-    function editWoBomMeters(id) {
+    function editWoBomItem(id) {
       const list = AppState.stockWoBomList || [];
       const item = list.find(x => x.id === id);
       if (!item) return;
@@ -1684,22 +2375,44 @@
         showToast('Chỉ người tạo WO này hoặc Admin mới có quyền sửa/xóa!', '🔒');
         return;
       }
-      const raw = prompt(`Nhập lại số mét BOM (m) cho WO ${item.woNumber} (${item.cableCode}):`, String(item.meters));
-      if (raw === null) return;
-      const val = Number(String(raw).replace(/,/g, '').trim());
-      if (!Number.isFinite(val) || val <= 0) {
-        alert('Số mét không hợp lệ!');
-        return;
-      }
-      item.meters = Math.round(val * 10) / 10;
-      renderStockCompareTable();
+      _editingWoBomId = item.id;
+      setWoBomInputMode('manual', { keepEdit: true });
+
+      const woEl = document.getElementById('bomManualWo');
+      const cableEl = document.getElementById('bomManualCable');
+      const metersEl = document.getElementById('bomManualMeters');
+      const noteEl = document.getElementById('bomManualNote');
+      if (woEl) woEl.value = item.woNumber || '';
+      if (cableEl) cableEl.value = item.cableCode || '';
+      if (noteEl) noteEl.value = item.note || '';
+
+      const origUnit = item.inputUnit === 'ft' && Number(item.inputQty) > 0 ? 'ft' : 'm';
+      setWoBomUnit('manual', origUnit);
+      if (metersEl) metersEl.value = origUnit === 'ft' ? item.inputQty : item.meters;
+
+      updateWoBomUnitPreview('manual');
+      syncWoBomManualFormMode();
       renderWoBomListTable();
-      if (typeof updateKPIs === 'function') updateKPIs();
-      scheduleStockPersist(0);
-      showToast(`Đã cập nhật WO ${item.woNumber} → ${item.meters.toLocaleString()}m`, '✓');
+
+      const form = document.getElementById('bomPanelManual');
+      if (form && typeof form.scrollIntoView === 'function') {
+        form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      setTimeout(() => {
+        const el = document.getElementById('bomManualMeters');
+        if (el) {
+          el.focus();
+          if (typeof el.select === 'function') el.select();
+        }
+      }, 40);
     }
 
-    function deleteWoBomItem(id) {
+    function deleteEditingWoBomItem() {
+      if (!_editingWoBomId) return;
+      deleteWoBomItem(_editingWoBomId);
+    }
+
+    async function deleteWoBomItem(id) {
       const list = AppState.stockWoBomList || [];
       const item = list.find(x => x.id === id);
       if (!item) return;
@@ -1707,12 +2420,29 @@
         showToast('Chỉ người tạo WO này hoặc Admin mới có quyền sửa/xóa!', '🔒');
         return;
       }
+      const ok = await openConfirmDialog({
+        title: `Chuyển WO ${item.woNumber} vào Thùng rác?`,
+        subtitle: `Bạn vẫn có thể khôi phục lại dòng WO BOM này trong ${STOCK_TRASH_RETENTION_DAYS} ngày từ Thùng rác.`,
+        itemHtml: `
+          <div class="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+            <div class="font-bold font-mono text-slate-800 dark:text-slate-100">WO ${escapeHtml(item.woNumber || '-')} • Mã: ${escapeHtml(item.cableCode || '-')}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">BOM: ${Number(item.meters || 0).toLocaleString()}m${item.inputUnit === 'ft' && Number(item.inputQty) > 0 ? ` (${Number(item.inputQty).toLocaleString()} ft)` : ''}</div>
+          </div>
+        `,
+        confirmText: '🗑️ Chuyển vào Thùng rác',
+        confirmIcon: '📋',
+        confirmType: 'danger'
+      });
+      if (!ok) return;
+      const trashIds = pushToStockTrash([{ trashType: 'woBom', materialType: getStockItemType(item), data: item }]);
+      if (_editingWoBomId === id) cancelEditWoBom(true);
       AppState.stockWoBomList = list.filter(x => x.id !== id);
+      syncStockTrashBadge();
       renderStockCompareTable();
       renderWoBomListTable();
       if (typeof updateKPIs === 'function') updateKPIs();
       scheduleStockPersist(0);
-      showToast(`Đã xóa WO ${item.woNumber} khỏi List BOM`, '🗑️');
+      showUndoSnackbar(`Đã chuyển WO ${item.woNumber} (${item.cableCode}) vào Thùng rác`, trashIds);
     }
 
     async function clearAllWoBomList() {
@@ -1726,16 +2456,19 @@
         return;
       }
       const ok = await openConfirmDialog({
-        title: 'Xóa sạch List WO BOM',
-        subtitle: `Bạn có chắc muốn xóa toàn bộ ${list.length} WO khỏi danh sách tính tổng BOM?`,
-        confirmText: '🗑️ Xóa Toàn Bộ List',
+        title: 'Chuyển toàn bộ List WO BOM vào Thùng rác?',
+        subtitle: `Toàn bộ ${list.length} WO sẽ được chuyển vào Thùng rác và vẫn có thể khôi phục trong ${STOCK_TRASH_RETENTION_DAYS} ngày.`,
+        confirmText: '🗑️ Chuyển Vào Thùng Rác',
         confirmIcon: '📋',
         confirmType: 'danger'
       });
       if (!ok) return;
+      const trashIds = pushToStockTrash(list.map(x => ({ trashType: 'woBom', materialType: getStockItemType(x), data: x })));
       AppState.stockWoBomList = [];
+      cancelEditWoBom(true);
+      syncStockTrashBadge();
       saveState();
-      showToast('Đã xóa sạch List WO BOM!', '🗑️');
+      showUndoSnackbar(`Đã chuyển ${list.length} WO vào Thùng rác`, trashIds);
     }
 
     function renderStockCompareTable() {
@@ -1789,8 +2522,11 @@
           : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">${diff === 0 ? '✓ Đủ' : 'Dư +' + diff.toLocaleString() + ' m'}</span>`;
         const barColor = diff < 0 ? (pct >= 70 ? 'bg-amber-500' : 'bg-rose-500') : 'bg-emerald-500';
         const codeColorCls = isFanout ? 'text-violet-700 dark:text-violet-300' : 'text-blue-700 dark:text-sky-300';
+        const rowClickAttr = r.receiveCount > 0
+          ? `data-focus-code="${escapeHtml(r.code)}" onclick="focusStockCableGroup(this.dataset.focusCode)" title="Bấm để mở chi tiết các đợt nhận của mã ${escapeHtml(r.code)}"`
+          : '';
         return `
-          <tr class="hover:bg-slate-50 transition-colors">
+          <tr ${rowClickAttr} class="${r.receiveCount > 0 ? 'cursor-pointer ' : ''}hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
             <td class="px-4 py-2.5">
               <div class="font-mono font-bold ${codeColorCls}">${escapeHtml(r.code)}</div>
               ${cableName ? `<div class="text-[11px] text-slate-400 truncate max-w-[240px]" title="${escapeHtml(cableName)}">${escapeHtml(cableName)}</div>` : ''}
@@ -1820,6 +2556,7 @@
     function renderDailyReceiveList() {
       const container = document.getElementById('dailyReceiveList');
       const badge = document.getElementById('badgeDailyReceiveCount');
+      const toggleAllBtn = document.getElementById('btnToggleAllStockGroups');
       if (!container) return;
 
       const matType = getCurrentStockMaterial();
@@ -1828,6 +2565,8 @@
       const dateMode = document.getElementById('filterStockDateMode')?.value || 'ALL';
       const exactDate = document.getElementById('filterStockExactDate')?.value || getLocalTodayISO();
       const todayISO = getLocalTodayISO();
+      const catalogMap = isFanout ? new Map() : new Map((AppState.cableCatalog || []).map(c => [String(c.code || '').toLowerCase(), c.name || '']));
+      const searchKw = _dailyReceiveSearch;
 
       let items = (Array.isArray(AppState.stock) ? AppState.stock : []).filter(s => getStockItemType(s) === matType);
       if (selectedFilter !== 'ALL') {
@@ -1838,88 +2577,174 @@
       } else if (dateMode === 'DATE' && exactDate) {
         items = items.filter(s => s.date === exactDate);
       }
+      if (searchKw) {
+        items = items.filter(s => {
+          const desc = catalogMap.get(String(s.cableCode || '').toLowerCase()) || '';
+          const hay = `${s.cableCode || ''} ${desc} ${s.receiver || ''} ${s.note || ''} ${s.lotId || ''}`.toLowerCase();
+          return hay.includes(searchKw);
+        });
+      }
 
-      if (badge) badge.textContent = `${items.length} đợt`;
+      const uniqueCodes = new Set(items.map(s => String(s.cableCode || 'CHUA-RO').trim().toLowerCase()));
+      if (badge) {
+        badge.textContent = items.length > 0
+          ? `${items.length} đợt · ${uniqueCodes.size} mã`
+          : '0 đợt';
+      }
 
       if (items.length === 0) {
-        container.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">Chưa có đợt nhận ${isFanout ? 'Fanout' : 'cáp'} nào phù hợp bộ lọc. Hãy nhập ở form phía trên.</div>`;
+        _currentVisibleStockGroupKeys = [];
+        if (toggleAllBtn) toggleAllBtn.classList.add('hidden');
+        container.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">${searchKw ? `Không tìm thấy đợt nhận nào khớp "${escapeHtml(searchKw)}".` : `Chưa có đợt nhận ${isFanout ? 'Fanout' : 'cáp'} nào phù hợp bộ lọc. Hãy nhập ở form phía trên.`}</div>`;
         return;
       }
 
-      // Nhóm theo ngày (mới nhất lên trên)
-      const catalogMap = isFanout ? new Map() : new Map((AppState.cableCatalog || []).map(c => [String(c.code || '').toLowerCase(), c.name || '']));
       const codeBadgeCls = isFanout
         ? 'px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 font-mono font-bold text-[11px]'
         : 'px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300 font-mono font-bold text-[11px]';
-      const groups = new Map();
-      items.forEach(item => {
-        const d = item.date || '0000-00-00';
-        if (!groups.has(d)) groups.set(d, []);
-        groups.get(d).push(item);
-      });
-      const prevScrollTop = container.scrollTop;
-      const sortedDates = Array.from(groups.keys()).sort((a, b) => b.localeCompare(a));
 
-      container.innerHTML = sortedDates.map(dateKey => {
-        const dayItems = [...groups.get(dateKey)].sort((a, b) => {
-          const ra = String(a.receivedAt || a.date || '');
-          const rb = String(b.receivedAt || b.date || '');
-          if (rb !== ra) return rb.localeCompare(ra);
-          return String(b.id || '').localeCompare(String(a.id || ''));
-        });
-        const dayTotal = Math.round(dayItems.reduce((sum, x) => sum + Number(x.totalMeters || 0), 0) * 10) / 10;
-        const label = dateKey === '0000-00-00' ? 'Chưa rõ ngày' : formatStockDateVN(dateKey);
-        const isToday = dateKey === todayISO;
-        const rowsHtml = dayItems.map(item => {
-          const desc = catalogMap.get(String(item.cableCode || '').toLowerCase()) || '';
-          const receiver = (item.receiver || '').trim();
-          const timeHM = extractTimeOnly(item.receivedAt || item.date);
-          const canModify = canModifyStockItem(item);
-          const isMine = Boolean(item.createdBy && AppState.currentUser?.username && String(item.createdBy).toLowerCase() === String(AppState.currentUser.username).toLowerCase());
-          const isNew = Boolean(_lastJustAddedStockId && item.id === _lastJustAddedStockId);
-          const hasThumb = Boolean(item.photoUrl || (window._stockPhotoCache && window._stockPhotoCache[item.id]));
-          const photoBtnCls = hasThumb
-            ? 'inline-flex items-center gap-1 pr-2 pl-0.5 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors'
-            : 'px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors';
-          return `
-          <div data-stock-card="${escapeHtml(item.id)}" class="${isNew ? 'stock-card-enter ' : ''}flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white/80 dark:bg-slate-900/50 text-xs">
-            <div class="min-w-0 flex-1 space-y-1">
+      const sortByRecent = (a, b) => {
+        const ra = String(a.receivedAt || a.date || '');
+        const rb = String(b.receivedAt || b.date || '');
+        if (rb !== ra) return rb.localeCompare(ra);
+        return String(b.id || '').localeCompare(String(a.id || ''));
+      };
+
+      const renderItemRow = (item, showCodeBadge) => {
+        const desc = catalogMap.get(String(item.cableCode || '').toLowerCase()) || '';
+        const receiver = (item.receiver || '').trim();
+        const shortDT = formatShortStockDateTime(item.receivedAt, item.date);
+        const canModify = canModifyStockItem(item);
+        const isMine = Boolean(item.createdBy && AppState.currentUser?.username && String(item.createdBy).toLowerCase() === String(AppState.currentUser.username).toLowerCase());
+        const isNew = Boolean(_lastJustAddedStockId && item.id === _lastJustAddedStockId);
+        const hasThumb = Boolean(item.photoUrl || (window._stockPhotoCache && window._stockPhotoCache[item.id]));
+        const photoBtnCls = hasThumb
+          ? 'inline-flex items-center gap-1 pr-2 pl-0.5 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors'
+          : 'px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-bold cursor-pointer transition-colors';
+        return `
+          <div data-stock-card="${escapeHtml(item.id)}" class="${isNew ? 'stock-card-enter ' : ''}flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900/60 text-xs">
+            <div class="min-w-0 flex-1 space-y-0.5">
               <div class="flex flex-wrap items-center gap-1.5">
-                ${timeHM ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono font-bold text-[10px]">🕒 ${escapeHtml(timeHM)}</span>` : ''}
-                <span class="${codeBadgeCls}">${escapeHtml(item.cableCode || '-')}</span>
-                ${desc ? `<span class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-full sm:max-w-[260px]" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>` : ''}
+                ${shortDT ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono font-bold text-[10px]">🕒 ${escapeHtml(shortDT)}</span>` : ''}
+                ${showCodeBadge ? `<span class="${codeBadgeCls}">${escapeHtml(item.cableCode || '-')}</span>` : ''}
+                ${showCodeBadge && desc ? `<span class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-full sm:max-w-[230px]" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>` : ''}
+                ${receiver ? `<span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">👤 ${escapeHtml(receiver)}${isMine ? ' <span class="text-[9px] text-blue-600 dark:text-sky-300 font-bold">(Tôi)</span>' : ''}</span>` : ''}
               </div>
-              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-400">
-                ${receiver ? `<span class="font-semibold text-slate-600 dark:text-slate-300">👤 ${escapeHtml(receiver)}${isMine ? ' <span class="text-[9px] text-blue-600 dark:text-sky-300 font-bold">(Tôi)</span>' : ''}</span>` : ''}
-                ${item.note ? `<span class="truncate max-w-[240px]" title="${escapeHtml(item.note)}">• ${escapeHtml(item.note)}</span>` : ''}
-              </div>
+              ${item.note ? `<div class="text-[11px] text-slate-400 truncate max-w-[340px]" title="${escapeHtml(item.note)}">• ${escapeHtml(item.note)}</div>` : ''}
             </div>
             <div class="flex items-center justify-between sm:justify-end gap-2 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-200/50 dark:border-slate-700/50 shrink-0">
               <div class="flex items-center gap-1.5">
                 ${(item.hasPhoto || item.photoUrl) ? `<button type="button" data-stock-photo-btn="${escapeHtml(item.id)}" onclick="openStockPhotoViewer('${escapeHtml(item.id)}')" class="${photoBtnCls}" title="Xem ảnh nhận ${isFanout ? 'Fanout' : 'cáp'}">${buildStockPhotoButtonInner(item)}</button>` : ''}
                 <span class="font-mono font-extrabold text-emerald-600 dark:text-emerald-400 text-sm sm:text-xs">+${Number(item.totalMeters || 0).toLocaleString()} m</span>
+                ${item.inputUnit === 'ft' && Number(item.inputQty) > 0 ? `<span class="px-1.5 py-0.2 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700/70 font-mono font-bold text-[10px]" title="Nhập theo đơn vị feet">${Number(item.inputQty).toLocaleString()} ft</span>` : ''}
               </div>
               <div class="flex items-center gap-1">
-                ${canModify ? `
-                  <button type="button" onclick="editStock('${escapeHtml(item.id)}')" class="p-1.5 sm:p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa đợt nhận / thêm ảnh">✏️</button>
-                  <button type="button" onclick="deleteStock('${escapeHtml(item.id)}')" class="p-1.5 sm:p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa đợt nhận">🗑️</button>
-                ` : `<span class="text-[11px] text-slate-400 px-1" title="Chỉ người tạo phiếu hoặc Admin mới sửa/xóa được">🔒</span>`}
+                ${canModify
+                  ? `<button type="button" onclick="editStock('${escapeHtml(item.id)}')" class="px-2 py-1 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer text-xs font-semibold transition-colors" title="Chỉnh sửa đợt nhận / xóa vào Thùng rác">✏️</button>`
+                  : `<span class="text-[11px] text-slate-400 px-1" title="Chỉ người tạo phiếu hoặc Admin mới sửa/xóa được">🔒</span>`}
               </div>
             </div>
           </div>
         `;
-        }).join('');
+      };
 
-        return `
-          <div class="rounded-2xl border ${isToday ? 'border-emerald-300/80 dark:border-emerald-700/60 bg-emerald-50/40 dark:bg-emerald-950/20' : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30'} p-3 space-y-2">
-            <div class="flex items-center justify-between gap-2 text-xs">
-              <span class="font-extrabold ${isToday ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200'}">📅 ${escapeHtml(label)}</span>
-              <span class="font-mono font-bold text-emerald-700 dark:text-emerald-300">${dayItems.length} đợt · Tổng ${dayTotal.toLocaleString()} m</span>
+      const prevScrollTop = container.scrollTop;
+      const groups = new Map();
+
+      if (_dailyReceiveViewMode === 'code') {
+        items.forEach(item => {
+          const code = String(item.cableCode || 'CHUA-RO').trim();
+          const key = `code::${code.toLowerCase()}`;
+          if (!groups.has(key)) groups.set(key, { key, code, items: [] });
+          groups.get(key).items.push(item);
+        });
+        const sortedGroups = Array.from(groups.values()).map(g => {
+          g.items.sort(sortByRecent);
+          g.latest = String(g.items[0]?.receivedAt || g.items[0]?.date || '');
+          g.totalMeters = Math.round(g.items.reduce((sum, x) => sum + Number(x.totalMeters || 0), 0) * 10) / 10;
+          g.photoCount = g.items.filter(x => x.hasPhoto || x.photoUrl).length;
+          g.totalFt = g.items.reduce((sum, x) => sum + (x.inputUnit === 'ft' && Number(x.inputQty) > 0 ? Number(x.inputQty) : 0), 0);
+          return g;
+        }).sort((a, b) => b.latest.localeCompare(a.latest));
+
+        _currentVisibleStockGroupKeys = sortedGroups.map(g => g.key);
+        const anyOpen = _currentVisibleStockGroupKeys.some(k => _expandedStockGroups.has(k));
+        if (toggleAllBtn) {
+          toggleAllBtn.classList.toggle('hidden', sortedGroups.length === 0);
+          toggleAllBtn.textContent = anyOpen ? 'Thu gọn hết' : 'Mở tất cả';
+        }
+
+        container.innerHTML = sortedGroups.map(g => {
+          const hasJustAdded = Boolean(_lastJustAddedStockId && g.items.some(x => x.id === _lastJustAddedStockId));
+          const isOpen = _expandedStockGroups.has(g.key) || Boolean(searchKw) || hasJustAdded;
+          const desc = catalogMap.get(g.code.toLowerCase()) || '';
+          const latestLabel = formatShortStockDateTime(g.items[0]?.receivedAt, g.items[0]?.date);
+          const groupBorder = isOpen
+            ? (isFanout ? 'border-violet-300 dark:border-violet-700/80 bg-violet-50/30 dark:bg-violet-950/15' : 'border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/30 dark:bg-emerald-950/15')
+            : 'border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 hover:border-slate-300 dark:hover:border-slate-700';
+
+          return `
+            <div data-stock-group="${escapeHtml(g.key)}" class="rounded-2xl border ${groupBorder} transition-colors overflow-hidden">
+              <button type="button" data-stock-group="${escapeHtml(g.key)}" onclick="toggleStockGroup(this.dataset.stockGroup)" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer">
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-slate-400 text-xs w-3.5 inline-block transition-transform">${isOpen ? '▾' : '▸'}</span>
+                    <span class="${codeBadgeCls}">${escapeHtml(g.code)}</span>
+                    ${desc ? `<span class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-[200px] sm:max-w-[280px]" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>` : ''}
+                  </div>
+                  <div class="pl-5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                    <span class="font-bold">${g.items.length} đợt</span>
+                    ${g.photoCount > 0 ? `<span>· 📷 ${g.photoCount} ảnh</span>` : ''}
+                    ${latestLabel ? `<span>· Gần nhất ${escapeHtml(latestLabel)}</span>` : ''}
+                  </div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="font-mono font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">+${g.totalMeters.toLocaleString()} m</div>
+                  ${g.totalFt > 0 ? `<div class="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400">${Math.round(g.totalFt).toLocaleString()} ft</div>` : ''}
+                </div>
+              </button>
+              ${isOpen ? `<div class="px-3 pb-3 pt-1 space-y-1.5 border-t border-slate-200/60 dark:border-slate-700/60">${g.items.map(it => renderItemRow(it, false)).join('')}</div>` : ''}
             </div>
-            <div class="space-y-1.5">${rowsHtml}</div>
-          </div>
-        `;
-      }).join('');
+          `;
+        }).join('');
+      } else {
+        items.forEach(item => {
+          const d = item.date || '0000-00-00';
+          const key = `date::${d}`;
+          if (!groups.has(key)) groups.set(key, { key, dateKey: d, items: [] });
+          groups.get(key).items.push(item);
+        });
+        const sortedDates = Array.from(groups.values()).sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+        _currentVisibleStockGroupKeys = sortedDates.map(g => g.key);
+        const anyOpen = _currentVisibleStockGroupKeys.some(k => _expandedStockGroups.has(k));
+        if (toggleAllBtn) {
+          toggleAllBtn.classList.toggle('hidden', sortedDates.length === 0);
+          toggleAllBtn.textContent = anyOpen ? 'Thu gọn hết' : 'Mở tất cả';
+        }
+
+        container.innerHTML = sortedDates.map(g => {
+          const dayItems = [...g.items].sort(sortByRecent);
+          const dayTotal = Math.round(dayItems.reduce((sum, x) => sum + Number(x.totalMeters || 0), 0) * 10) / 10;
+          const dayCodes = new Set(dayItems.map(x => String(x.cableCode || '').trim().toLowerCase())).size;
+          const label = g.dateKey === '0000-00-00' ? 'Chưa rõ ngày' : formatStockDateVN(g.dateKey);
+          const isToday = g.dateKey === todayISO;
+          const hasJustAdded = Boolean(_lastJustAddedStockId && dayItems.some(x => x.id === _lastJustAddedStockId));
+          const isOpen = _expandedStockGroups.has(g.key) || Boolean(searchKw) || hasJustAdded;
+
+          return `
+            <div data-stock-group="${escapeHtml(g.key)}" class="rounded-2xl border ${isToday ? 'border-emerald-300/80 dark:border-emerald-700/60 bg-emerald-50/40 dark:bg-emerald-950/20' : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30'} overflow-hidden">
+              <button type="button" data-stock-group="${escapeHtml(g.key)}" onclick="toggleStockGroup(this.dataset.stockGroup)" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-left cursor-pointer">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-slate-400 text-xs w-3.5 inline-block">${isOpen ? '▾' : '▸'}</span>
+                  <span class="font-extrabold ${isToday ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200'} truncate">📅 ${escapeHtml(label)}</span>
+                </div>
+                <span class="font-mono font-bold text-emerald-700 dark:text-emerald-300 shrink-0">${dayItems.length} đợt · ${dayCodes} mã · ${dayTotal.toLocaleString()} m</span>
+              </button>
+              ${isOpen ? `<div class="px-3 pb-3 pt-1 space-y-1.5 border-t border-slate-200/60 dark:border-slate-700/60">${dayItems.map(it => renderItemRow(it, true)).join('')}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
       container.scrollTop = _lastJustAddedStockId ? 0 : prevScrollTop;
     }
 
@@ -1952,8 +2777,9 @@
       tbody.innerHTML = items.map((item, idx) => {
         const canModify = canModifyStockItem(item);
         const isMine = Boolean(item.createdBy && AppState.currentUser?.username && String(item.createdBy).toLowerCase() === String(AppState.currentUser.username).toLowerCase());
+        const isEditing = Boolean(_editingWoBomId && item.id === _editingWoBomId);
         return `
-        <tr class="hover:bg-slate-50 transition-colors">
+        <tr class="${isEditing ? 'bg-amber-50/80 dark:bg-amber-950/30 ring-1 ring-inset ring-amber-300 dark:ring-amber-700' : 'hover:bg-slate-50'} transition-colors">
           <td class="px-3.5 py-2.5 text-center font-mono text-slate-400">${idx + 1}</td>
           <td class="px-3.5 py-2.5">
             <div class="font-mono font-bold text-slate-900">${escapeHtml(item.woNumber)}</div>
@@ -1963,11 +2789,13 @@
           <td class="px-3.5 py-2.5">
             <span class="${codeBadgeCls}">${escapeHtml(item.cableCode || '-')}</span>
           </td>
-          <td class="px-3.5 py-2.5 text-right font-mono font-extrabold text-blue-700 dark:text-sky-300">${Number(item.meters || 0).toLocaleString()} m</td>
-          <td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1">
+          <td class="px-3.5 py-2.5 text-right font-mono">
+            <div class="font-extrabold text-blue-700 dark:text-sky-300">${Number(item.meters || 0).toLocaleString()} m</div>
+            ${item.inputUnit === 'ft' && Number(item.inputQty) > 0 ? `<div class="text-[10px] font-semibold text-amber-600 dark:text-amber-400">(${Number(item.inputQty).toLocaleString()} ft)</div>` : ''}
+          </td>
+          <td class="px-3.5 py-2.5 text-right whitespace-nowrap">
             ${canModify ? `
-              <button type="button" onclick="editWoBomMeters('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer" title="Sửa số mét">✏️</button>
-              <button type="button" onclick="deleteWoBomItem('${escapeHtml(item.id)}')" class="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer" title="Xóa khỏi list">🗑️</button>
+              <button type="button" onclick="editWoBomItem('${escapeHtml(item.id)}')" class="px-2 py-1 text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer transition-colors" title="Chỉnh sửa hoặc xóa vào Thùng rác">✏️</button>
             ` : '<span class="text-[11px] text-slate-400" title="Chỉ người tạo hoặc Admin mới sửa/xóa được">🔒</span>'}
           </td>
         </tr>
@@ -1984,9 +2812,32 @@
     window.onBomWoSelectChange = onBomWoSelectChange;
     window.addWoBomFromSelect = addWoBomFromSelect;
     window.addWoBomManual = addWoBomManual;
-    window.editWoBomMeters = editWoBomMeters;
+    window.setWoBomUnit = setWoBomUnit;
+    window.updateWoBomUnitPreview = updateWoBomUnitPreview;
+    window.editWoBomItem = editWoBomItem;
+    window.editWoBomMeters = editWoBomItem;
+    window.cancelEditWoBom = cancelEditWoBom;
     window.deleteWoBomItem = deleteWoBomItem;
+    window.deleteEditingWoBomItem = deleteEditingWoBomItem;
+    window.deleteStockFromModal = deleteStockFromModal;
     window.clearAllWoBomList = clearAllWoBomList;
+    window.setDailyReceiveViewMode = setDailyReceiveViewMode;
+    window.onDailyReceiveSearchInput = onDailyReceiveSearchInput;
+    window.clearDailyReceiveSearch = clearDailyReceiveSearch;
+    window.toggleStockGroup = toggleStockGroup;
+    window.toggleAllStockGroups = toggleAllStockGroups;
+    window.focusStockCableGroup = focusStockCableGroup;
+    window.openStockTrashModal = openStockTrashModal;
+    window.setStockTrashFilter = setStockTrashFilter;
+    window.renderStockTrashList = renderStockTrashList;
+    window.restoreStockTrashEntries = restoreStockTrashEntries;
+    window.restoreStockTrashItem = restoreStockTrashItem;
+    window.restoreAllStockTrash = restoreAllStockTrash;
+    window.permanentlyDeleteTrashItem = permanentlyDeleteTrashItem;
+    window.emptyStockTrash = emptyStockTrash;
+    window.triggerUndoLastTrash = triggerUndoLastTrash;
+    window.hideUndoSnackbar = hideUndoSnackbar;
+    window.syncStockTrashBadge = syncStockTrashBadge;
     window.renderStockCompareTable = renderStockCompareTable;
     window.renderDailyReceiveList = renderDailyReceiveList;
     window.renderWoBomListTable = renderWoBomListTable;
@@ -2541,6 +3392,7 @@
         if (validMeters) {
           const mEl = document.getElementById(metersInputId);
           if (mEl && (!isAuto || !mEl.value.trim())) {
+            if (typeof setStockReceiveUnit === 'function') setStockReceiveUnit(isModal ? 'modal' : 'quick', 'm');
             mEl.value = validMeters;
             filled.push(`${validMeters.toLocaleString()}m`);
           }

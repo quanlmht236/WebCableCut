@@ -1,5 +1,5 @@
 (() => {
-  const identifiedFields = new Set(['schedule', 'machines', 'wos', 'stock', 'stockWoBomList', 'cableCatalog', 'factoryRules', 'staffList']);
+  const identifiedFields = new Set(['schedule', 'machines', 'wos', 'stock', 'stockWoBomList', 'stockTrash', 'cableCatalog', 'factoryRules', 'staffList']);
 
   function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
