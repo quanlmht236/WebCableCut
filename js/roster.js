@@ -133,6 +133,104 @@
     return null;
   }
 
+  function parseSupplyOperatorNames(raw) {
+    const seen = new Set();
+    const out = [];
+    String(raw || '').split(/[,;/]/).forEach(part => {
+      const clean = part.trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(clean);
+    });
+    return out;
+  }
+
+  function formatSupplyOperatorNames(names) {
+    return parseSupplyOperatorNames(Array.isArray(names) ? names.join(', ') : names).join(', ');
+  }
+
+  function getGroupSupplyOperatorText(groupName, allStaff = getStaffList()) {
+    const leader = getLineLeaderForGroup(groupName, allStaff);
+    if (leader && String(leader.supplyOperator || '').trim()) {
+      return String(leader.supplyOperator).trim();
+    }
+    const matched = allStaff.filter(m => m.group === groupName && (!leader || m.id !== leader.id) && m.isSupplyOperator === true);
+    return formatSupplyOperatorNames(matched.map(m => m.name));
+  }
+
+  function isMemberSupplyOperator(member, allStaff = getStaffList()) {
+    if (!member) return false;
+    if (member.isSupplyOperator === true) return true;
+    const leader = getLineLeaderForGroup(member.group, allStaff);
+    if (leader && leader.id === member.id) return false;
+    const names = parseSupplyOperatorNames(getGroupSupplyOperatorText(member.group, allStaff));
+    if (names.length === 0) return false;
+    const fullLower = String(member.name || '').trim().toLowerCase();
+    const shortLower = formatLeaderDisplayName(member.name).toLowerCase();
+    return names.some(n => {
+      const nl = n.toLowerCase();
+      return nl === fullLower || (shortLower && nl === shortLower);
+    });
+  }
+
+  function syncGroupSupplyOperatorFromText(list, groupName, rawText) {
+    const cleanText = formatSupplyOperatorNames(parseSupplyOperatorNames(rawText));
+    const leader = getLineLeaderForGroup(groupName, list);
+    if (leader) {
+      if (cleanText) leader.supplyOperator = cleanText;
+      else delete leader.supplyOperator;
+    }
+    const nameSet = new Set(parseSupplyOperatorNames(cleanText).map(s => s.toLowerCase()));
+    list.forEach(x => {
+      if (!x || x.group !== groupName) return;
+      if (leader && x.id === leader.id) {
+        delete x.isSupplyOperator;
+        return;
+      }
+      const fullLower = String(x.name || '').trim().toLowerCase();
+      const shortLower = formatLeaderDisplayName(x.name).toLowerCase();
+      if (nameSet.has(fullLower) || (shortLower && nameSet.has(shortLower))) {
+        x.isSupplyOperator = true;
+      } else {
+        delete x.isSupplyOperator;
+      }
+    });
+  }
+
+  function removeNameFromLeaderSupply(list, groupName, targetName) {
+    const leader = getLineLeaderForGroup(groupName, list);
+    if (!leader || !String(leader.supplyOperator || '').trim()) return;
+    const fullLower = String(targetName || '').trim().toLowerCase();
+    const shortLower = formatLeaderDisplayName(targetName).toLowerCase();
+    const remaining = parseSupplyOperatorNames(leader.supplyOperator).filter(n => {
+      const nl = n.toLowerCase();
+      return nl !== fullLower && (!shortLower || nl !== shortLower);
+    });
+    const nextText = formatSupplyOperatorNames(remaining);
+    if (nextText) leader.supplyOperator = nextText;
+    else delete leader.supplyOperator;
+  }
+
+  function addNameToLeaderSupply(list, groupName, targetName) {
+    const cleanTarget = String(targetName || '').trim();
+    if (!cleanTarget) return;
+    const leader = getLineLeaderForGroup(groupName, list);
+    if (!leader) return;
+    const curNames = parseSupplyOperatorNames(getGroupSupplyOperatorText(groupName, list));
+    const fullLower = cleanTarget.toLowerCase();
+    const shortLower = formatLeaderDisplayName(cleanTarget).toLowerCase();
+    const exists = curNames.some(n => {
+      const nl = n.toLowerCase();
+      return nl === fullLower || (shortLower && nl === shortLower);
+    });
+    if (!exists) curNames.push(cleanTarget);
+    const nextText = formatSupplyOperatorNames(curNames);
+    if (nextText) leader.supplyOperator = nextText;
+    else delete leader.supplyOperator;
+  }
+
   function getLeaderTargetCodesForStaff(staffCode) {
     const allStaff = getStaffList();
     const member = allStaff.find(m => m.code === staffCode);
@@ -166,11 +264,18 @@
     const list = getStaffList();
     const target = list.find(m => m.id === staffId);
     if (!target) return;
+    const prevSupply = getGroupSupplyOperatorText(target.group, list);
     list.forEach(m => {
       if (m.group === target.group) {
         m.isLeader = m.id === target.id;
+        delete m.supplyOperator;
       }
     });
+    delete target.isSupplyOperator;
+    if (prevSupply) {
+      target.supplyOperator = prevSupply;
+      syncGroupSupplyOperatorFromText(list, target.group, prevSupply);
+    }
     if (_rosterSaveTimer) {
       clearTimeout(_rosterSaveTimer);
       _rosterSaveTimer = null;
@@ -1075,7 +1180,7 @@
     return getStaffList().filter(m => {
       if (groupFilter !== 'ALL' && m.group !== groupFilter) return false;
       if (kw) {
-        const hay = `${m.code} ${m.name} ${m.group}`.toLowerCase();
+        const hay = `${m.code} ${m.name} ${m.group} ${m.position || ''} ${m.supplyOperator || ''}`.toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
@@ -1204,7 +1309,7 @@
     const groupOrder = sortGroupsForPeriod(rawGroups, dates, allStaff);
     const expandedKey = Array.from(_expandedRosterGroups).sort().join(',');
     const roleKey = isRosterAdmin() ? 'A' : (isRosterLeader() ? 'L:' + getRosterLeaderGroup() : 'W');
-    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${roleKey}|${rosterEditMode ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${groupOrder.join(',')}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.position || ''}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
+    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${roleKey}|${rosterEditMode ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${groupOrder.join(',')}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.position || ''}:${m.supplyOperator || ''}:${m.isSupplyOperator ? 1 : 0}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
     // Fast path: cập nhật in-place các ô thay đổi, không dựng lại cả bảng / không nhảy cuộn
     if (container.firstElementChild && structureKey === _lastRenderedStructureKey && _rosterCellBtnMap.size > 0) {
       const changedStaff = new Set();
@@ -1346,13 +1451,22 @@
                 ${!isSubRow ? `<button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Copy nguyên lịch tuần/tháng của người này cho cả tổ ${escapeHtml(m.group)}">Copy→Tổ</button>` : ''}
               </div>` : '');
           const displayName = (isLeaderRow || isCatCapSpecial) ? formatLeaderDisplayName(m.name) : m.name;
+          const supplyOpText = isLeaderRow ? getGroupSupplyOperatorText(groupName, allStaff) : (isCatCapLead ? String(m.supplyOperator || '').trim() : '');
+          const isMemberSupply = !isLeaderRow && !isCatCapSpecial && isMemberSupplyOperator(m, allStaff);
           const roleIcon = isLeaderRow
             ? '<span class="text-[11px]" title="Line Leader">👑</span>'
             : (isCatCapLead
                 ? '<span class="text-[11px]" title="Cable Cutting Operations & Coordination">🧭</span>'
                 : (isCatCapSpecial
                     ? '<span class="text-[11px]" title="Cable Cutting Calculation Support">🧮</span>'
-                    : ''));
+                    : (isMemberSupply
+                        ? '<span class="text-[11px]" title="Cable &amp; Fanout Supply Operator">📦</span>'
+                        : '')));
+          const supplySubHtml = supplyOpText
+            ? `<div class="text-[10px] font-medium leading-tight mt-0.5 whitespace-normal sm:whitespace-nowrap max-w-[155px] sm:max-w-[340px] sm:truncate" title="Cable &amp; Fanout Supply Operator: ${escapeHtml(supplyOpText)}"><span class="text-slate-500 dark:text-slate-400">Cable &amp; Fanout Supply Operator:</span> <span class="font-bold text-teal-700 dark:text-teal-300">${escapeHtml(supplyOpText)}</span></div>`
+            : (isMemberSupply && !m.position
+                ? `<div class="text-[10px] font-medium text-teal-700/90 dark:text-teal-300/85 leading-tight truncate max-w-[155px] sm:max-w-[235px]" title="Cable &amp; Fanout Supply Operator">Cable &amp; Fanout Supply Operator</div>`
+                : '');
           bodyHtml += `
             <tr class="${showCrown ? 'bg-amber-50/35 dark:bg-amber-950/15' : ''} hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800/70 ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
               <td class="sm:sticky sm:left-0 z-10 ${stickyBg} px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70 min-w-[92px] w-[92px] max-w-[92px]">
@@ -1366,6 +1480,7 @@
                   <div class="min-w-0">
                     <span class="truncate max-w-[130px] sm:max-w-[230px] flex items-center gap-1" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Line Leader)' : (isCatCapLead ? ' (Operations & Coordination)' : '')}">${roleIcon}<span class="truncate">${escapeHtml(displayName)}</span></span>
                     ${m.position ? `<div class="text-[10px] font-medium ${isCatCapLead ? 'text-amber-700/90 dark:text-amber-300/85' : 'text-slate-500 dark:text-slate-400'} leading-tight truncate max-w-[155px] sm:max-w-[235px]" title="${escapeHtml(m.position)}">${escapeHtml(m.position)}</div>` : ''}
+                    ${supplySubHtml}
                   </div>
                   ${rowActionsHtml}
                 </div>
@@ -1458,6 +1573,80 @@
   }
 
   // ---- QUẢN LÝ NHÂN VIÊN (THÊM / SỬA / XÓA) ----
+  function renderStaffSupplyChips() {
+    const group = (document.getElementById('inputStaffGroup')?.value || '').trim();
+    const editingId = document.getElementById('editStaffId')?.value || '';
+    const inputEl = document.getElementById('inputStaffSupplyOperator');
+    const clearBtn = document.getElementById('btnClearStaffSupply');
+    const chipsBox = document.getElementById('staffSupplyMemberChips');
+    const inputVal = (inputEl?.value || '').trim();
+
+    if (clearBtn) clearBtn.classList.toggle('hidden', !inputVal);
+    if (!chipsBox) return;
+
+    const selectedSet = new Set(parseSupplyOperatorNames(inputVal).map(s => s.toLowerCase()));
+    const candidates = group
+      ? getStaffList()
+          .filter(m => m && m.group === group && m.id !== editingId)
+          .sort(compareStaffByCode)
+      : [];
+
+    if (candidates.length === 0) {
+      chipsBox.innerHTML = '';
+      return;
+    }
+
+    chipsBox.innerHTML = candidates.map(m => {
+      const fullLower = String(m.name || '').trim().toLowerCase();
+      const shortLower = formatLeaderDisplayName(m.name).toLowerCase();
+      const active = selectedSet.has(fullLower) || (shortLower && selectedSet.has(shortLower));
+      const safeJsName = String(m.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const cls = active
+        ? 'bg-teal-600 text-white border-teal-600 shadow-2xs'
+        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-teal-200 dark:border-teal-700 hover:bg-teal-100/70 dark:hover:bg-teal-900/40';
+      return `<button type="button" onclick="toggleStaffSupplyMemberChip('${escapeHtml(safeJsName)}')" class="px-2 py-0.5 rounded-full border text-[10px] font-semibold cursor-pointer transition-colors ${cls}">${active ? '✓ ' : ''}${escapeHtml(m.name)}</button>`;
+    }).join('');
+  }
+
+  function toggleStaffSupplyMemberChip(memberName) {
+    const inputEl = document.getElementById('inputStaffSupplyOperator');
+    if (!inputEl) return;
+    const cleanTarget = String(memberName || '').trim();
+    if (!cleanTarget) return;
+    const fullLower = cleanTarget.toLowerCase();
+    const shortLower = formatLeaderDisplayName(cleanTarget).toLowerCase();
+    const curNames = parseSupplyOperatorNames(inputEl.value);
+    const exists = curNames.some(n => {
+      const nl = n.toLowerCase();
+      return nl === fullLower || (shortLower && nl === shortLower);
+    });
+    const nextNames = exists
+      ? curNames.filter(n => {
+          const nl = n.toLowerCase();
+          return nl !== fullLower && (!shortLower || nl !== shortLower);
+        })
+      : [...curNames, cleanTarget];
+    inputEl.value = formatSupplyOperatorNames(nextNames);
+    renderStaffSupplyChips();
+  }
+
+  function clearStaffSupplyOperatorInput() {
+    const inputEl = document.getElementById('inputStaffSupplyOperator');
+    if (inputEl) inputEl.value = '';
+    renderStaffSupplyChips();
+  }
+
+  function syncStaffEditorSupplyUI() {
+    const isLeader = Boolean(document.getElementById('inputStaffIsLeader')?.checked);
+    const code = (document.getElementById('inputStaffCode')?.value || '').trim().toUpperCase();
+    const showLeaderBox = isLeader || code === 'AF0820';
+    const leaderBox = document.getElementById('boxStaffSupplyForLeader');
+    const memberBox = document.getElementById('boxStaffSupplyForMember');
+    if (leaderBox) leaderBox.classList.toggle('hidden', !showLeaderBox);
+    if (memberBox) memberBox.classList.toggle('hidden', showLeaderBox);
+    if (showLeaderBox) renderStaffSupplyChips();
+  }
+
   function openStaffEditorModal(staffId = null) {
     if (!canEditRoster()) return;
     const idEl = document.getElementById('editStaffId');
@@ -1466,17 +1655,32 @@
     const groupEl = document.getElementById('inputStaffGroup');
     const titleEl = document.getElementById('modalStaffTitle');
     const delBtn = document.getElementById('btnDeleteStaff');
-
     const leaderEl = document.getElementById('inputStaffIsLeader');
+    const supplyEl = document.getElementById('inputStaffSupplyOperator');
+    const isSupplyEl = document.getElementById('inputStaffIsSupplyOperator');
+
+    if (supplyEl) supplyEl.value = '';
+    if (isSupplyEl) isSupplyEl.checked = false;
+
     if (staffId) {
-      const m = getStaffList().find(x => x.id === staffId);
+      const list = getStaffList();
+      const m = list.find(x => x.id === staffId);
       if (!m) return;
       if (idEl) idEl.value = m.id;
       if (codeEl) codeEl.value = m.code;
       if (nameEl) nameEl.value = m.name;
       if (groupEl) groupEl.value = m.group;
-      const groupLeader = getLineLeaderForGroup(m.group, getStaffList());
-      if (leaderEl) leaderEl.checked = Boolean(groupLeader && groupLeader.id === m.id);
+      const groupLeader = getLineLeaderForGroup(m.group, list);
+      const isLeader = Boolean(groupLeader && groupLeader.id === m.id);
+      if (leaderEl) leaderEl.checked = isLeader;
+      if (isLeader) {
+        if (supplyEl) supplyEl.value = getGroupSupplyOperatorText(m.group, list);
+      } else if (String(m.code || '').trim().toUpperCase() === 'AF0820') {
+        if (supplyEl) supplyEl.value = String(m.supplyOperator || '').trim();
+      } else {
+        if (isSupplyEl) isSupplyEl.checked = isMemberSupplyOperator(m, list);
+        if (supplyEl) supplyEl.value = getGroupSupplyOperatorText(m.group, list);
+      }
       if (titleEl) titleEl.textContent = `Sửa Nhân Viên (${m.code})`;
       if (delBtn) delBtn.classList.remove('hidden');
     } else {
@@ -1488,6 +1692,7 @@
       if (titleEl) titleEl.textContent = 'Thêm Nhân Viên Mới';
       if (delBtn) delBtn.classList.add('hidden');
     }
+    syncStaffEditorSupplyUI();
     openModal('modalStaffEditor');
     setTimeout(() => codeEl?.focus(), 100);
   }
@@ -1499,6 +1704,9 @@
     const name = (document.getElementById('inputStaffName')?.value || '').trim();
     const group = (document.getElementById('inputStaffGroup')?.value || '').trim() || 'Cắt cáp';
     const isLeaderChecked = Boolean(document.getElementById('inputStaffIsLeader')?.checked);
+    const supplyInputRaw = (document.getElementById('inputStaffSupplyOperator')?.value || '').trim();
+    const cleanSupplyInput = formatSupplyOperatorNames(parseSupplyOperatorNames(supplyInputRaw));
+    const isSupplyChecked = Boolean(document.getElementById('inputStaffIsSupplyOperator')?.checked);
 
     if (!code || !name) {
       alert('Vui lòng nhập đầy đủ Mã NV và Họ Tên!');
@@ -1506,16 +1714,50 @@
     }
 
     const list = getStaffList();
-    if (isLeaderChecked) {
-      list.forEach(x => {
-        if (x.group === group) x.isLeader = false;
-      });
-    }
     if (id) {
       const idx = list.findIndex(x => x.id === id);
       if (idx >= 0) {
-        const oldCode = list[idx].code;
-        list[idx] = { ...list[idx], code, name, group, isLeader: isLeaderChecked };
+        const prevItem = list[idx];
+        const oldCode = prevItem.code;
+        const oldName = prevItem.name;
+        const oldGroup = prevItem.group;
+        const oldWasLeader = Boolean(getLineLeaderForGroup(oldGroup, list)?.id === prevItem.id);
+
+        if (isLeaderChecked) {
+          list.forEach(x => {
+            if (x.group === group) {
+              x.isLeader = false;
+              delete x.supplyOperator;
+            }
+          });
+          const updated = { ...prevItem, code, name, group, isLeader: true };
+          delete updated.isSupplyOperator;
+          if (cleanSupplyInput) updated.supplyOperator = cleanSupplyInput;
+          else delete updated.supplyOperator;
+          list[idx] = updated;
+          syncGroupSupplyOperatorFromText(list, group, updated.supplyOperator || '');
+        } else if (code === 'AF0820') {
+          const updated = { ...prevItem, code, name, group, isLeader: false };
+          delete updated.isSupplyOperator;
+          if (cleanSupplyInput) updated.supplyOperator = cleanSupplyInput;
+          else delete updated.supplyOperator;
+          list[idx] = updated;
+        } else {
+          const updated = { ...prevItem, code, name, group, isLeader: false };
+          if (oldWasLeader) delete updated.supplyOperator;
+          if (oldGroup && oldGroup !== group) removeNameFromLeaderSupply(list, oldGroup, oldName);
+          if (oldName && oldName !== name) removeNameFromLeaderSupply(list, group, oldName);
+          if (isSupplyChecked) {
+            updated.isSupplyOperator = true;
+            list[idx] = updated;
+            addNameToLeaderSupply(list, group, name);
+          } else {
+            delete updated.isSupplyOperator;
+            list[idx] = updated;
+            removeNameFromLeaderSupply(list, group, name);
+          }
+        }
+
         // Nếu đổi Mã NV, chuyển dữ liệu lịch sang mã mới
         if (oldCode !== code && AppState.staffRoster) {
           Object.values(AppState.staffRoster).forEach(dayMap => {
@@ -1525,15 +1767,33 @@
             }
           });
         }
-        showToast(`Đã cập nhật nhân viên ${code} (${name})${isLeaderChecked ? ' · 👑 Leader' : ''}`, '✓');
+        showToast(`Đã cập nhật nhân viên ${code} (${name})${isLeaderChecked ? ' · 👑 Leader' : (isSupplyChecked ? ' · 📦 Phát cáp' : '')}`, '✓');
       }
     } else {
       if (list.some(x => x.code.toUpperCase() === code)) {
         alert(`Mã nhân viên "${code}" đã tồn tại!`);
         return;
       }
-      list.push({ id: 'nv_' + code + '_' + Date.now(), code, name, group, isLeader: isLeaderChecked });
-      showToast(`Đã thêm nhân viên ${code} — ${name}${isLeaderChecked ? ' · 👑 Leader' : ''}`, '✓');
+      const newItem = { id: 'nv_' + code + '_' + Date.now(), code, name, group, isLeader: isLeaderChecked };
+      if (isLeaderChecked) {
+        list.forEach(x => {
+          if (x.group === group) {
+            x.isLeader = false;
+            delete x.supplyOperator;
+          }
+        });
+        if (cleanSupplyInput) newItem.supplyOperator = cleanSupplyInput;
+        list.push(newItem);
+        syncGroupSupplyOperatorFromText(list, group, newItem.supplyOperator || '');
+      } else if (code === 'AF0820') {
+        if (cleanSupplyInput) newItem.supplyOperator = cleanSupplyInput;
+        list.push(newItem);
+      } else {
+        if (isSupplyChecked) newItem.isSupplyOperator = true;
+        list.push(newItem);
+        if (isSupplyChecked) addNameToLeaderSupply(list, group, name);
+      }
+      showToast(`Đã thêm nhân viên ${code} — ${name}${isLeaderChecked ? ' · 👑 Leader' : (isSupplyChecked ? ' · 📦 Phát cáp' : '')}`, '✓');
     }
     if (_rosterSaveTimer) {
       clearTimeout(_rosterSaveTimer);
@@ -1557,6 +1817,7 @@
       confirmType: 'danger'
     });
     if (!ok) return;
+    removeNameFromLeaderSupply(AppState.staffList, m.group, m.name);
     AppState.staffList = getStaffList().filter(x => x.id !== id);
     if (_rosterSaveTimer) {
       clearTimeout(_rosterSaveTimer);
@@ -1827,4 +2088,8 @@
   window.openStaffEditorModal = openStaffEditorModal;
   window.saveStaffEditorForm = saveStaffEditorForm;
   window.deleteStaffFromModal = deleteStaffFromModal;
+  window.syncStaffEditorSupplyUI = syncStaffEditorSupplyUI;
+  window.renderStaffSupplyChips = renderStaffSupplyChips;
+  window.toggleStaffSupplyMemberChip = toggleStaffSupplyMemberChip;
+  window.clearStaffSupplyOperatorInput = clearStaffSupplyOperatorInput;
 })();

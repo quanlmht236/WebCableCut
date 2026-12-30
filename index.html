@@ -1552,7 +1552,7 @@
   </div>
   <!-- MODAL: THÊM / SỬA NHÂN VIÊN LỊCH ĐI CA -->
   <div id="modalStaffEditor" onclick="if(event.target === this) closeModal('modalStaffEditor')" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl max-w-sm w-full p-5 sm:p-6 space-y-4 mobile-safe-bottom">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 mobile-safe-bottom max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <h3 id="modalStaffTitle" class="font-bold text-sm text-slate-800">Thêm Nhân Viên Mới</h3>
         <button type="button" onclick="closeModal('modalStaffEditor')" class="text-slate-400 hover:text-slate-600 text-xl font-bold px-1 cursor-pointer">&times;</button>
@@ -1561,7 +1561,7 @@
       <div class="space-y-3 text-xs">
         <div>
           <label class="font-semibold text-slate-700 block mb-1">Mã Nhân Viên *</label>
-          <input type="text" id="inputStaffCode" placeholder="vd: AF3200" class="w-full min-h-[40px] px-3 py-2 border rounded-xl font-mono font-bold uppercase focus:outline-none focus:border-blue-500" />
+          <input type="text" id="inputStaffCode" oninput="syncStaffEditorSupplyUI()" placeholder="vd: AF3200" class="w-full min-h-[40px] px-3 py-2 border rounded-xl font-mono font-bold uppercase focus:outline-none focus:border-blue-500" />
         </div>
         <div>
           <label class="font-semibold text-slate-700 block mb-1">Họ và Tên *</label>
@@ -1569,7 +1569,7 @@
         </div>
         <div>
           <label class="font-semibold text-slate-700 block mb-1">Tổ / Nhóm *</label>
-          <input type="text" id="inputStaffGroup" list="staffGroupList" placeholder="vd: Cắt cáp 4" class="w-full min-h-[40px] px-3 py-2 border rounded-xl font-semibold focus:outline-none focus:border-blue-500" />
+          <input type="text" id="inputStaffGroup" oninput="syncStaffEditorSupplyUI()" list="staffGroupList" placeholder="vd: Cắt cáp 4" class="w-full min-h-[40px] px-3 py-2 border rounded-xl font-semibold focus:outline-none focus:border-blue-500" />
           <datalist id="staffGroupList">
             <option value="Cắt cáp"></option>
             <option value="Cắt cáp 4"></option>
@@ -1578,10 +1578,26 @@
           </datalist>
         </div>
         <label class="flex items-center gap-2 p-2.5 rounded-xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/30 cursor-pointer select-none">
-          <input type="checkbox" id="inputStaffIsLeader" class="w-4 h-4 rounded text-amber-600 cursor-pointer" />
+          <input type="checkbox" id="inputStaffIsLeader" onchange="syncStaffEditorSupplyUI()" class="w-4 h-4 rounded text-amber-600 cursor-pointer" />
           <div>
             <div class="font-bold text-amber-800 dark:text-amber-200 text-xs">👑 Là Leader của line / tổ này</div>
             <div class="text-[10px] text-slate-500 dark:text-slate-400">Đánh dấu trưởng line/tổ (chỉ đồng bộ lịch sang cả tổ khi bấm nút Đồng bộ)</div>
+          </div>
+        </label>
+        <div id="boxStaffSupplyForLeader" class="hidden p-2.5 rounded-xl border border-teal-200/80 dark:border-teal-800/60 bg-teal-50/50 dark:bg-teal-950/25 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label for="inputStaffSupplyOperator" class="font-bold text-teal-800 dark:text-teal-200 text-xs">📦 Cable &amp; Fanout Supply Operator (Người phát cáp)</label>
+            <button type="button" id="btnClearStaffSupply" onclick="clearStaffSupplyOperatorInput()" class="hidden px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-teal-200 dark:border-teal-700 text-[10px] font-bold text-teal-700 dark:text-teal-300 hover:bg-teal-100 cursor-pointer shrink-0">Xóa</button>
+          </div>
+          <input type="text" id="inputStaffSupplyOperator" oninput="renderStaffSupplyChips()" placeholder="vd: Trần Quốc Bảo (hoặc chọn NV bên dưới)" class="w-full min-h-[38px] px-3 py-1.5 border border-teal-200 dark:border-teal-700 rounded-xl bg-white dark:bg-slate-900 font-semibold text-xs focus:outline-none focus:border-teal-500" />
+          <div id="staffSupplyMemberChips" class="flex flex-wrap gap-1"></div>
+          <div class="text-[10px] text-slate-500 dark:text-slate-400">Hiển thị ngay dưới tên quản lí / Leader trên bảng Lịch Đi Ca (có thể chọn nhiều người, cách nhau dấu phẩy).</div>
+        </div>
+        <label id="boxStaffSupplyForMember" class="hidden flex items-center gap-2 p-2.5 rounded-xl border border-teal-200/80 dark:border-teal-800/60 bg-teal-50/50 dark:bg-teal-950/25 cursor-pointer select-none">
+          <input type="checkbox" id="inputStaffIsSupplyOperator" class="w-4 h-4 rounded text-teal-600 cursor-pointer" />
+          <div>
+            <div class="font-bold text-teal-800 dark:text-teal-200 text-xs">📦 Là Cable &amp; Fanout Supply Operator</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">Người phát cáp của tổ (tự hiển thị tên dưới tên Leader)</div>
           </div>
         </label>
       </div>
@@ -3113,7 +3129,7 @@
   <script src="js/sync-sheets.js?v=20261228_1"></script>
   <script src="js/stock-bom.js?v=20261229_3"></script>
   <script src="js/schedule.js?v=20261228_3"></script>
-  <script src="js/roster.js?v=20261230_5"></script>
+  <script src="js/roster.js?v=20261230_6"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
   <script src="js/app.js?v=20261229_2"></script>
 </body>
