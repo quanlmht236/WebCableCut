@@ -1173,7 +1173,7 @@
           return;
         }
 
-        const refWo = (AppState.wos || []).find(w => String(w.woNumber) === String(item.woNumber).replace(/-\d+$/, ''));
+        const refWo = resolveScheduleRefWo(item, AppState.wos || []);
         const machine = (AppState.machines || []).find(m => m.id === item.machineId);
         const woExec = calculateWOExecutionTime(item.woNumber, item.meters, item.cableCode, item.machineId);
         const planPcs = item.pcs || woExec.qty || Math.max(1, Math.round(Number(item.meters) / (Number(refWo?.length) || 10))) || 1;
@@ -3160,7 +3160,7 @@
             // Render thẻ WO rộng rãi theo Cách 1 (Spacious Industrial Boarding Pass)
             let cardsHtml = sd.items.map(item => {
               const isRollover = item.note && item.note.includes('Gối đầu');
-              const refWo = AppState.wos.find(w => String(w.woNumber) === String(item.woNumber).replace(/-\d+$/, ''));
+              const refWo = resolveScheduleRefWo(item, AppState.wos || []);
               const singleLen = Number(refWo?.length) || (item.meters && item.pcs ? Math.round((Number(item.meters) / Number(item.pcs)) * 10) / 10 : 10);
               const cardPcs = (item.pcs !== undefined && item.pcs !== null && Number(item.pcs) > 0) ? Number(item.pcs) : Math.max(1, Math.round(Number(item.meters) / singleLen)) || 1;
               const cardMeters = Number(item.meters) || Math.round(cardPcs * singleLen * 10) / 10;
@@ -3345,8 +3345,7 @@
             const compactPending = [];
             const compactDone = [];
             sd.items.forEach(it => {
-              const baseWo = String(it.woNumber || '').trim().replace(/-\d+$/, '');
-              const refWo = (AppState.wos || []).find(w => String(w.woNumber || '').trim().replace(/-\d+$/, '') === baseWo);
+              const refWo = resolveScheduleRefWo(it, AppState.wos || []);
               const singleLen = Number(refWo?.length) || (it.meters && it.pcs ? Math.round((Number(it.meters) / Number(it.pcs)) * 10) / 10 : 10);
               const pcs = (it.pcs !== undefined && it.pcs !== null && Number(it.pcs) > 0) ? Number(it.pcs) : Math.max(1, Math.round(Number(it.meters) / singleLen)) || 1;
               const meters = Number(it.meters) || Math.round(pcs * singleLen * 10) / 10;
@@ -3909,7 +3908,7 @@
                 const sHours = sMinutes / 60;
 
                 let cardsHtml = sd.items.map(item => {
-                  const refWo = AppState.wos.find(w => String(w.woNumber) === String(item.woNumber).replace(/-\d+$/, ''));
+                  const refWo = resolveScheduleRefWo(item, AppState.wos || []);
                   const singleLen = Number(refWo?.length) || (item.meters && item.pcs ? Math.round((Number(item.meters) / Number(item.pcs)) * 10) / 10 : 10);
                   const cardPcs = (item.pcs !== undefined && item.pcs !== null && Number(item.pcs) > 0) ? Number(item.pcs) : Math.max(1, Math.round(Number(item.meters) / singleLen)) || 1;
                   const cardMeters = Number(item.meters) || Math.round(cardPcs * singleLen * 10) / 10;
@@ -4587,6 +4586,29 @@
       if (!ok) return;
 
       pushUndoState("Xóa toàn bộ WO");
+      // Lưu snapshot tiến độ từ AppState.wos sang các thẻ lịch để không tụt về 0/Xs trước lần đồng bộ kế tiếp
+      if (Array.isArray(AppState.schedule) && AppState.schedule.length > 0) {
+        const woByBase = new Map();
+        AppState.wos.forEach(w => {
+          if (!w || !w.woNumber) return;
+          const b = String(w.woNumber).trim().replace(/-\d+$/, '');
+          if (b && !woByBase.has(b)) woByBase.set(b, w);
+        });
+        AppState.schedule.forEach(item => {
+          if (!item || !item.woNumber) return;
+          const b = String(item.woNumber).trim().replace(/-\d+$/, '');
+          const refWo = woByBase.get(b);
+          if (!refWo) return;
+          item.syncedCutQty = Number(refWo.cutQty) || 0;
+          item.syncedTotalQty = Number(refWo.qty) || 0;
+          item.syncedCutMeters = Number(refWo.cutMeters) || 0;
+          item.syncedCutPercent = Number(refWo.cutPercent) || 0;
+          item.syncedStatus = refWo.status || 'pending';
+          item.syncedLastCutDate = refWo.lastCutDate || '';
+          item.syncedLastCutWorker = refWo.lastCutWorker || '';
+          item.syncedLastCutShift = refWo.lastCutShift || '';
+        });
+      }
       AppState.wos = [];
       selectedWoIds.clear();
       saveState();
@@ -4820,8 +4842,7 @@
         const allSchedule = AppState.schedule || [];
         const allWos = AppState.wos || [];
         const incompleteScheduleCount = allSchedule.filter(item => {
-          const baseWo = String(item.woNumber || '').trim().replace(/-\d+$/, '');
-          const refWo = allWos.find(w => String(w.woNumber || '').trim().replace(/-\d+$/, '') === baseWo);
+          const refWo = resolveScheduleRefWo(item, allWos);
           return !(refWo && refWo.status === 'done');
         }).length;
         badgeSch.textContent = `${incompleteScheduleCount} Lệnh`;
@@ -4835,6 +4856,41 @@
     // TRA CỨU NHANH LỆNH ĐANG THỰC THI & TỒN QUÁ KHỨ CHƯA XONG
     // ==========================================
     let currentActiveBacklogFilter = 'all';
+
+    function resolveScheduleRefWo(item, allWos = AppState.wos || []) {
+      if (!item) return null;
+      const baseWo = String(item.woNumber || '').trim().replace(/-\d+$/, '');
+      if (baseWo && Array.isArray(allWos)) {
+        const found = allWos.find(w => w && String(w.woNumber || '').trim().replace(/-\d+$/, '') === baseWo);
+        if (found) return found;
+      }
+      if (item.syncedStatus || item.syncedCutQty !== undefined) {
+        const cutQty = Number(item.syncedCutQty) || 0;
+        const totalQty = Number(item.syncedTotalQty) > 0 ? Number(item.syncedTotalQty) : (Number(item.pcs) || cutQty);
+        const cutMeters = Number(item.syncedCutMeters) || 0;
+        const cutPercent = item.syncedCutPercent !== undefined
+          ? Number(item.syncedCutPercent) || 0
+          : (totalQty > 0 ? Math.round((cutQty / totalQty) * 100) : 0);
+        return {
+          woNumber: baseWo || String(item.woNumber || '').trim(),
+          pn: item.pn || '',
+          cableCode: item.cableCode || '',
+          line: item.line || '',
+          qty: totalQty,
+          totalMeters: Number(item.meters) || cutMeters,
+          cutQty,
+          cutMeters,
+          cutPercent,
+          status: item.syncedStatus || 'pending',
+          lastCutDate: item.syncedLastCutDate || '',
+          lastCutWorker: item.syncedLastCutWorker || '',
+          lastCutShift: item.syncedLastCutShift || '',
+          _fromScheduleSync: true
+        };
+      }
+      return null;
+    }
+    window.resolveScheduleRefWo = resolveScheduleRefWo;
 
     function getTodayLocalIsoStr() {
       const now = new Date();
@@ -4853,8 +4909,7 @@
 
       allSchedule.forEach(item => {
         if (!item) return;
-        const baseWo = String(item.woNumber || '').trim().replace(/-\d+$/, '');
-        const refWo = allWos.find(w => String(w.woNumber || '').trim().replace(/-\d+$/, '') === baseWo);
+        const refWo = resolveScheduleRefWo(item, allWos);
         if (refWo && refWo.status === 'done') return;
 
         const itemDate = String(item.date || '').trim();
@@ -4989,6 +5044,48 @@
           cutQty: Number(wo.cutQty) || Number(wo.qty) || 0,
           totalQty: Number(wo.qty) || 0,
           cutMeters: Number(wo.cutMeters) || Number(wo.totalMeters) || 0
+        });
+      });
+
+      // Bổ sung các WO đã cắt xong nhưng đã bị gỡ khỏi Plan Sheet (lưu trên thẻ lịch)
+      allSchedule.forEach(item => {
+        if (!item || item.syncedStatus !== 'done') return;
+        const baseWo = String(item.woNumber || '').trim().replace(/-\d+$/, '');
+        if (!baseWo || seen.has(baseWo)) return;
+        seen.add(baseWo);
+
+        const matchingCards = allSchedule.filter(s => String(s.woNumber || '').trim().replace(/-\d+$/, '') === baseWo);
+        matchingCards.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        const latestCard = matchingCards[0] || item;
+        const machine = latestCard ? allMachines.find(m => m.id === latestCard.machineId) : null;
+        const virtualWo = resolveScheduleRefWo(latestCard, []);
+        if (!virtualWo) return;
+
+        let displaySchDate = '';
+        if (latestCard?.date && /^\d{4}-\d{2}-\d{2}$/.test(latestCard.date)) {
+          const [, mm, dd] = latestCard.date.split('-');
+          displaySchDate = `${dd}/${mm}`;
+        }
+
+        const cutTs = parseCutTimestampMs(virtualWo.lastCutDate);
+        const fallbackTs = latestCard?.date ? (Date.parse(latestCard.date) || 0) : 0;
+
+        entries.push({
+          wo: virtualWo,
+          latestCard,
+          machineName: machine ? machine.name : (latestCard?.machineId || ''),
+          displaySchDate,
+          lastCutDate: virtualWo.lastCutDate || '',
+          lastCutWorker: virtualWo.lastCutWorker || '',
+          lastCutShift: virtualWo.lastCutShift || '',
+          sortTs: cutTs || fallbackTs,
+          hasCutTimestamp: cutTs > 0,
+          cat: getWoLineRemark(virtualWo) || getWoLineCategory(virtualWo),
+          rawLine: virtualWo.line || '',
+          cableCode: virtualWo.cableCode || latestCard?.cableCode || '---',
+          cutQty: Number(virtualWo.cutQty) || Number(virtualWo.qty) || 0,
+          totalQty: Number(virtualWo.qty) || 0,
+          cutMeters: Number(virtualWo.cutMeters) || Number(virtualWo.totalMeters) || 0
         });
       });
 

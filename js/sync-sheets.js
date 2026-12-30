@@ -98,6 +98,68 @@
           if (!wo.status) wo.status = 'pending';
         }
       });
+
+      // Đồng bộ luôn tiến độ cắt lên từng thẻ lịch (giữ đúng trạng thái kể cả khi WO đã bị xóa khỏi Plan Sheet)
+      if (Array.isArray(AppState.schedule) && AppState.schedule.length > 0) {
+        const woByBase = new Map();
+        AppState.wos.forEach(w => {
+          if (!w || !w.woNumber) return;
+          const b = String(w.woNumber).trim().replace(/-\d+$/, '');
+          if (b && !woByBase.has(b)) woByBase.set(b, w);
+        });
+
+        const schedTotals = new Map();
+        AppState.schedule.forEach(s => {
+          if (!s || !s.woNumber) return;
+          const b = String(s.woNumber).trim().replace(/-\d+$/, '');
+          if (!b) return;
+          const sMeters = Number(s.meters) || 0;
+          const sPcs = Number(s.pcs) > 0 ? Number(s.pcs) : (Math.max(1, Math.round(sMeters / 10)) || 1);
+          const prev = schedTotals.get(b) || { pcs: 0, meters: 0 };
+          prev.pcs += sPcs;
+          prev.meters += sMeters;
+          schedTotals.set(b, prev);
+        });
+
+        AppState.schedule.forEach(item => {
+          if (!item || !item.woNumber) return;
+          const baseWo = String(item.woNumber).trim().replace(/-\d+$/, '');
+          if (!baseWo) return;
+          const refWo = woByBase.get(baseWo);
+          const prog = progressMap[baseWo];
+
+          if (refWo) {
+            item.syncedCutQty = Number(refWo.cutQty) || 0;
+            item.syncedTotalQty = Number(refWo.qty) || 0;
+            item.syncedCutMeters = Number(refWo.cutMeters) || 0;
+            item.syncedCutPercent = Number(refWo.cutPercent) || 0;
+            item.syncedStatus = refWo.status || 'pending';
+            item.syncedLastCutDate = refWo.lastCutDate || '';
+            item.syncedLastCutWorker = refWo.lastCutWorker || '';
+            item.syncedLastCutShift = refWo.lastCutShift || '';
+          } else if (prog) {
+            const cutQty = Number(prog.q) || 0;
+            const cutMeters = Number(prog.m) || 0;
+            const totals = schedTotals.get(baseWo);
+            const totalQty = (totals && totals.pcs > 0) ? totals.pcs : cutQty;
+            const totalMeters = totals ? totals.meters : 0;
+            const pct = totalQty > 0
+              ? Math.round((cutQty / totalQty) * 100)
+              : (totalMeters > 0 ? Math.round((cutMeters / totalMeters) * 100) : 0);
+            const isDone = (totalQty > 0 && cutQty >= totalQty) || pct >= 98 || (totalMeters > 0 && cutMeters >= totalMeters * 0.98);
+            const status = isDone ? 'done' : ((cutQty > 0 || cutMeters > 0) ? 'partial' : 'pending');
+
+            item.syncedCutQty = cutQty;
+            item.syncedTotalQty = totalQty;
+            item.syncedCutMeters = cutMeters;
+            item.syncedCutPercent = pct;
+            item.syncedStatus = status;
+            item.syncedLastCutDate = prog.d || '';
+            item.syncedLastCutWorker = prog.w || '';
+            item.syncedLastCutShift = prog.sh || '';
+          }
+        });
+      }
     }
 
     async function syncCutProgressSheet(showAlert = true) {
