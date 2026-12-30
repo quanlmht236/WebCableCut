@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-  <title>Kế Hoạch Cắt Cáp & Quản Lý Kho Đệm | Cable Cutting & Inventory</title>
+  <title>CABLE CUTTING PLANNING &amp; OPERATIONS SYSTEM</title>
 
   <!-- Google Fonts: Be Vietnam Pro (Chuẩn tiếng Việt sắc nét không lỗi font) & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -48,11 +48,10 @@
         </div>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2 min-w-0">
-            <h1 class="text-xs sm:text-base lg:text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">
-              <span class="sm:hidden">KẾ HOẠCH CẮT CÁP</span>
-              <span class="hidden sm:inline">HỆ THỐNG KẾ HOẠCH CẮT CÁP &amp; KHO ĐỆM</span>
+            <h1 class="text-xs sm:text-base lg:text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate" title="CABLE CUTTING PLANNING &amp; OPERATIONS SYSTEM">
+              <span class="sm:hidden">CABLE CUTTING SYSTEM</span>
+              <span class="hidden sm:inline">CABLE CUTTING PLANNING &amp; OPERATIONS SYSTEM</span>
             </h1>
-            <span class="hidden lg:inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap shrink-0">Đa Mã Cáp</span>
           </div>
           <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 min-w-0 truncate">
             <span id="dbSyncStatusDot" class="inline-block w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
@@ -1041,6 +1040,12 @@
     </section>
 
   </main>
+  <footer class="mt-auto border-t border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/60 backdrop-blur-xs">
+    <div class="max-w-[1480px] mx-auto px-3 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+      <span class="font-semibold tracking-wide">CABLE CUTTING PLANNING &amp; OPERATIONS SYSTEM</span>
+      <span>Design &amp; Develop by <span class="font-bold text-slate-700 dark:text-slate-200">Hau Tran</span> &amp; <span class="font-bold text-slate-700 dark:text-slate-200">Quan Ngo</span></span>
+    </div>
+  </footer>
   <!-- MODAL: THÊM WO VÀO Ô LỊCH CỤ THỂ (CHIA 4 CỘT F1, F2, F3.1, F3.2) -->
   <div id="modalAddSchedule" onclick="if(event.target === this) closeModal('modalAddSchedule')" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl max-w-6xl w-full max-h-[92dvh] flex flex-col p-3.5 sm:p-5 gap-2.5 sm:gap-3 overflow-hidden mobile-safe-bottom">
@@ -2798,6 +2803,7 @@
           </button>
         </div>
       </form>
+      <p class="pt-1 text-center text-[10px] text-slate-400 dark:text-slate-500">Design &amp; Develop by <span class="font-semibold text-slate-500 dark:text-slate-400">Hau Tran &amp; Quan Ngo</span></p>
     </div>
   </div>
 
