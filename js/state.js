@@ -877,6 +877,11 @@ function loadState() {
                     AppState.currentUser.role = fresh.role;
                     changed = true;
                   }
+                  const freshGroup = fresh.role === 'leader' ? String(fresh.leaderGroup || '').trim() : '';
+                  if (freshGroup !== (AppState.currentUser.leaderGroup || '')) {
+                    AppState.currentUser.leaderGroup = freshGroup;
+                    changed = true;
+                  }
                   const safeFreshName = (typeof sanitizeMojibakeName === 'function') 
                     ? sanitizeMojibakeName(fresh.name, fresh.role, fresh.username)
                     : fresh.name;
@@ -887,6 +892,7 @@ function loadState() {
                   if (changed) {
                     try { localStorage.setItem('cutting_current_user', JSON.stringify(AppState.currentUser)); } catch (e) {}
                     applyUserRole(AppState.currentUser);
+                    if (typeof renderRoster === 'function') renderRoster();
                   }
                 }
               }

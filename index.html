@@ -678,7 +678,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div class="flex items-center gap-2 min-w-0">
           <span class="text-base font-extrabold text-slate-900 dark:text-white">👥 LỊCH ĐI CA NHÂN VIÊN (TUẦN / THÁNG)</span>
-          <span id="rosterEditStatusBadge" class="admin-only px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-bold whitespace-nowrap">🔒 Chỉ xem</span>
+          <span id="rosterEditStatusBadge" class="hidden px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-bold whitespace-nowrap">🔒 Chỉ xem</span>
           <span class="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">| Xếp ca tự do từng ngày · T2–T7 &amp; Chủ Nhật</span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -688,7 +688,7 @@
           <button type="button" onclick="exportRosterExcel()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5">
             <span>📥 Xuất Excel</span>
           </button>
-          <button type="button" id="btnToggleRosterEdit" onclick="toggleRosterEditMode()" class="admin-only px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5" title="Bật chế độ chỉnh sửa để sắp/sửa lịch đi ca">
+          <button type="button" id="btnToggleRosterEdit" onclick="toggleRosterEditMode()" class="hidden px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5" title="Bật chế độ chỉnh sửa để sắp/sửa lịch đi ca">
             <span>✏️ Sửa lịch</span>
           </button>
           <button type="button" id="btnAddRosterStaff" onclick="openStaffEditorModal()" class="admin-only hidden px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5">
@@ -785,12 +785,17 @@
                 <option value="HC">HC · Hành chính</option>
                 <option value="KEEP_OT">⚡ Chỉ gắn/xóa OT (giữ nguyên ca)</option>
                 <option value="OT">OT · Tăng ca CN</option>
-                <option value="OFF">OFF · Nghỉ</option>
+                <option value="OFF">OFF · Nghỉ định kỳ</option>
+                <option value="PN">PN · Phép năm</option>
+                <option value="CP">CP · Có phép không lương</option>
+                <option value="KP">KP · Không phép</option>
+                <option value="BH">BH · Bảo hiểm</option>
                 <option value="">🧹 Xóa trống</option>
               </select>
               <select id="rosterQuickOt" class="px-2.5 py-1.5 rounded-xl border border-orange-200 bg-orange-50/70 text-orange-800 font-bold text-xs" title="Giờ tăng ca kèm theo">
                 <option value="0">Không OT</option>
                 <option value="2">⚡ +2h OT</option>
+                <option value="3">⚡ +3h OT</option>
                 <option value="4">⚡ +4h OT</option>
                 <option value="8">⚡ +8h OT (CN)</option>
               </select>
@@ -1584,6 +1589,55 @@
         <div class="flex items-center gap-2 ml-auto">
           <button type="button" onclick="closeModal('modalStaffEditor')" class="px-4 py-2 border rounded-xl text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">Hủy</button>
           <button type="button" onclick="saveStaffEditorForm()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm cursor-pointer">Lưu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL: SỬA NHANH TRẠNG THÁI 1 Ô LỊCH ĐI CA (LEADER & ADMIN) -->
+  <div id="modalRosterCellEditor" onclick="if(event.target === this) closeModal('modalRosterCellEditor')" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
+    <div class="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 mobile-safe-bottom border border-slate-200 dark:border-slate-800">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div class="min-w-0">
+          <h3 id="rosterCellEditorTitle" class="font-extrabold text-sm text-slate-800 dark:text-white">✏️ Sửa Trạng Thái Ca</h3>
+          <p id="rosterCellEditorMeta" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate">—</p>
+        </div>
+        <button type="button" onclick="closeModal('modalRosterCellEditor')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold px-1 cursor-pointer">&times;</button>
+      </div>
+
+      <div class="space-y-3.5 text-xs">
+        <!-- 1. Ca làm việc -->
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide">1. Ca làm việc</div>
+          <div id="rosterCellShiftBtns" class="grid grid-cols-4 gap-1.5"></div>
+        </div>
+
+        <!-- 2. Tăng ca (OT) -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold text-orange-600 dark:text-orange-400 uppercase tracking-wide">2. Tăng ca (OT)</span>
+            <input type="number" id="inputRosterCellCustomOt" min="0" max="16" step="0.5" inputmode="decimal" oninput="onRosterCellCustomOtInput()" placeholder="Giờ khác..." class="w-24 px-2 py-1 rounded-lg border border-orange-200 dark:border-orange-800 bg-orange-50/60 dark:bg-orange-950/30 font-mono font-bold text-orange-700 dark:text-orange-300 text-center text-[11px] focus:outline-none focus:border-orange-500" />
+          </div>
+          <div id="rosterCellOtBtns" class="grid grid-cols-6 gap-1.5"></div>
+        </div>
+
+        <!-- 3. Nghỉ / OFF -->
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide">3. Nghỉ / OFF</div>
+          <div id="rosterCellOffBtns" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5"></div>
+        </div>
+
+        <!-- Xem trước kết quả -->
+        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+          <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Kết quả lưu:</span>
+          <div id="rosterCellEditorPreview" class="text-xs font-extrabold">—</div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <button type="button" onclick="clearRosterCellEditorValue()" class="px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer">🧹 Xóa ô</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('modalRosterCellEditor')" class="px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer">Hủy</button>
+          <button type="button" onclick="saveRosterCellEditor()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl text-xs font-bold shadow-sm cursor-pointer">💾 Lưu trạng thái</button>
         </div>
       </div>
     </div>
@@ -2968,11 +3022,19 @@
 
           <div>
             <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Phân quyền vai trò:</label>
-            <select id="selectNewAccRole" class="w-full px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-blue-500">
+            <select id="selectNewAccRole" onchange="onNewAccRoleChange()" class="w-full px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-blue-500">
               <option value="worker">👷 Operator (Chỉ Xem Lịch)</option>
+              <option value="leader">⭐ Leader (Sửa Lịch Đi Ca Tổ)</option>
               <option value="admin">👑 Admin (Toàn Quyền)</option>
             </select>
             <span class="text-[10px] text-slate-400">Quyền truy cập</span>
+          </div>
+          <div id="boxNewAccLeaderGroup" class="hidden sm:col-span-2 md:col-span-4">
+            <label class="block font-bold text-amber-700 dark:text-amber-300 mb-1">🏷️ Tổ / Line phụ trách (cho Leader) *:</label>
+            <select id="selectNewAccLeaderGroup" class="w-full sm:max-w-xs px-3 py-1.5 border border-amber-300 dark:border-amber-700 rounded-xl bg-amber-50/60 dark:bg-amber-950/30 text-slate-900 dark:text-white font-bold focus:outline-none focus:border-amber-500">
+              <option value="">-- Chọn tổ / line phụ trách --</option>
+            </select>
+            <span class="text-[10px] text-slate-400 ml-2">Leader chỉ sửa được trạng thái NV trong đúng tổ này</span>
           </div>
         </div>
 
@@ -3006,7 +3068,7 @@
 
       <!-- Footer -->
       <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 shrink-0">
-        <span class="text-[11px] text-slate-500 dark:text-slate-400">💡 <b>Mẹo:</b> Tài khoản <i>Operator</i> sẽ không thể kéo thả lịch xếp ca, không thể sửa/xóa máy hoặc xóa lệnh cắt.</span>
+        <span class="text-[11px] text-slate-500 dark:text-slate-400">💡 <b>Mẹo:</b> <i>Operator</i> chỉ xem; <i>Leader</i> được sửa trạng thái OT/Nghỉ nhân viên thuộc tổ phụ trách.</span>
         <button type="button" onclick="closeModal('modalAccountManager')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold cursor-pointer">
           Đóng
         </button>
@@ -3014,17 +3076,52 @@
     </div>
   </div>
 
+  <!-- MODAL: ĐỔI PHÂN QUYỀN / TỔ PHỤ TRÁCH LEADER -->
+  <div id="modalEditAccountRole" onclick="if(event.target === this) closeModal('modalEditAccountRole')" class="hidden fixed inset-0 z-[85] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <form onsubmit="submitEditAccountRoleForm(event)" class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-sm w-full p-5 sm:p-6 space-y-4 border border-slate-200 dark:border-slate-800">
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div>
+          <h3 class="font-extrabold text-sm text-slate-900 dark:text-white">🏷️ Đổi Phân Quyền Tài Khoản</h3>
+          <p id="editAccRoleDisplay" class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">—</p>
+        </div>
+        <button type="button" onclick="closeModal('modalEditAccountRole')" class="text-slate-400 hover:text-slate-600 text-xl font-bold px-1 cursor-pointer">&times;</button>
+      </div>
+      <input type="hidden" id="editAccRoleUsername" value="" />
+      <div id="editAccRoleError" class="hidden text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 p-2 rounded-lg border border-rose-200 dark:border-rose-800 font-medium"></div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Vai trò:</label>
+          <select id="inputEditAccRole" onchange="onEditAccRoleChange()" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-blue-500">
+            <option value="worker">👷 Operator (Chỉ Xem Lịch)</option>
+            <option value="leader">⭐ Leader (Sửa Lịch Đi Ca Tổ)</option>
+            <option value="admin">👑 Admin (Toàn Quyền)</option>
+          </select>
+        </div>
+        <div id="boxEditAccLeaderGroup" class="hidden">
+          <label class="block font-bold text-amber-700 dark:text-amber-300 mb-1">Tổ / Line phụ trách *:</label>
+          <select id="inputEditAccLeaderGroup" class="w-full px-3 py-2 border border-amber-300 dark:border-amber-700 rounded-xl bg-amber-50/60 dark:bg-amber-950/30 text-slate-900 dark:text-white font-bold focus:outline-none focus:border-amber-500">
+            <option value="">-- Chọn tổ / line phụ trách --</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <button type="button" onclick="closeModal('modalEditAccountRole')" class="px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer">Hủy</button>
+        <button type="submit" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer">Lưu phân quyền</button>
+      </div>
+    </form>
+  </div>
+
 
   <!-- APPLICATION JAVASCRIPT MODULES -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="js/workshop-sync.js?v=20261228_2"></script>
-  <script src="js/state.js?v=20261229_5"></script>
-  <script src="js/auth.js?v=20261217_1"></script>
+  <script src="js/state.js?v=20261230_1"></script>
+  <script src="js/auth.js?v=20261230_1"></script>
   <script src="js/google-sheets-api.js?v=20261201_1"></script>
   <script src="js/sync-sheets.js?v=20261228_1"></script>
   <script src="js/stock-bom.js?v=20261229_3"></script>
   <script src="js/schedule.js?v=20261228_3"></script>
-  <script src="js/roster.js?v=20261229_9"></script>
+  <script src="js/roster.js?v=20261230_1"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
   <script src="js/app.js?v=20261229_2"></script>
 </body>

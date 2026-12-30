@@ -52,6 +52,29 @@
       }
       return s;
     }
+    function getAvailableRosterGroups() {
+      const src = (typeof AppState !== 'undefined' && Array.isArray(AppState.staffList) && AppState.staffList.length)
+        ? AppState.staffList
+        : ((typeof DEFAULT_STAFF_LIST !== 'undefined' && Array.isArray(DEFAULT_STAFF_LIST)) ? DEFAULT_STAFF_LIST : []);
+      return Array.from(new Set(src.map(m => String(m?.group || '').trim()).filter(Boolean)))
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    }
+
+    function getRoleLabel(role) {
+      if (role === 'admin') return 'Admin';
+      if (role === 'leader') return 'Leader';
+      return 'Operator';
+    }
+
+    function populateLeaderGroupSelect(selectId, selectedValue = '') {
+      const sel = document.getElementById(selectId);
+      if (!sel) return;
+      const groups = getAvailableRosterGroups();
+      sel.innerHTML = '<option value="">-- Chọn tổ / line phụ trách --</option>' +
+        groups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+      if (selectedValue && groups.includes(selectedValue)) sel.value = selectedValue;
+    }
+
     window.sanitizeMojibakeName = sanitizeMojibakeName;
 
     function loadAccounts() {
@@ -121,7 +144,8 @@
             AppState.currentUser = {
               username: match.username,
               name: cleanName,
-              role: match.role
+              role: match.role || 'worker',
+              leaderGroup: match.role === 'leader' ? String(match.leaderGroup || '').trim() : ''
             };
             try { localStorage.setItem('cutting_current_user', JSON.stringify(AppState.currentUser)); } catch (e) {}
           } else {
@@ -152,6 +176,9 @@
       if (role !== 'admin') {
         if (typeof setViewMode === 'function') setViewMode('tabs');
         if (typeof switchTab === 'function') switchTab('schedule');
+      }
+      if (typeof exitRosterEditModeIfActive === 'function' && role === 'worker') {
+        exitRosterEditModeIfActive();
       }
       updateUserAuthUI();
       if (typeof initScheduleSortables === 'function') {
@@ -185,8 +212,26 @@
       const container = document.getElementById('userAuthContainer');
       if (!container) return;
       const user = AppState.currentUser;
-      const role = user ? user.role : 'worker';
+      const role = user ? (user.role || 'worker') : 'worker';
       const isAdmin = role === 'admin';
+      const isLeader = role === 'leader';
+      const roleLabel = getRoleLabel(role);
+      const roleIcon = isAdmin ? '👑' : (isLeader ? '⭐' : '👷');
+      const capsuleCls = isAdmin
+        ? 'bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/80 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800'
+        : (isLeader
+            ? 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/70 dark:hover:bg-amber-900/80 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800'
+            : 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/80 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800');
+      const roleBadgeCls = isAdmin
+        ? 'bg-indigo-200/80 text-indigo-900 dark:bg-indigo-900 dark:text-indigo-200'
+        : (isLeader
+            ? 'bg-amber-200/80 text-amber-900 dark:bg-amber-900 dark:text-amber-200'
+            : 'bg-emerald-200/80 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-200');
+      const dropBadgeCls = isAdmin
+        ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
+        : (isLeader
+            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+            : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300');
 
       if (!user) {
         container.innerHTML = `
@@ -207,10 +252,10 @@
         container.innerHTML = `
           <div class="relative inline-block text-left shrink-0" id="userMenuDropdown">
             <!-- User Button Capsule -->
-            <button type="button" id="userDropdownBtn" onclick="toggleUserDropdown(event)" class="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-semibold ${isAdmin ? 'bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/80 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800' : 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/80 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800'} transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0">
-              <span>${isAdmin ? '👑' : '👷'}</span>
+            <button type="button" id="userDropdownBtn" onclick="toggleUserDropdown(event)" class="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-semibold ${capsuleCls} transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0">
+              <span>${roleIcon}</span>
               <span class="font-bold max-w-[78px] sm:max-w-[150px] truncate" title="${escapeHtml(cleanName)} (${escapeHtml(user.username)})">${escapeHtml(cleanName)}</span>
-              <span class="hidden sm:inline-block text-[10px] uppercase font-mono px-1.5 py-0.5 rounded font-extrabold ${isAdmin ? 'bg-indigo-200/80 text-indigo-900 dark:bg-indigo-900 dark:text-indigo-200' : 'bg-emerald-200/80 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-200'}">${isAdmin ? 'Admin' : 'Operator'}</span>
+              <span class="hidden sm:inline-block text-[10px] uppercase font-mono px-1.5 py-0.5 rounded font-extrabold ${roleBadgeCls}">${roleLabel}</span>
               <svg class="w-3.5 h-3.5 opacity-60 transition-transform shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
             </button>
 
@@ -220,9 +265,10 @@
               <div class="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
                 <div class="flex items-center justify-between">
                   <p class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(cleanName)}</p>
-                  <span class="text-[9px] uppercase font-mono px-1.5 py-0.2 rounded font-extrabold ${isAdmin ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'}">${isAdmin ? 'Admin' : 'Operator'}</span>
+                  <span class="text-[9px] uppercase font-mono px-1.5 py-0.2 rounded font-extrabold ${dropBadgeCls}">${roleLabel}</span>
                 </div>
                 <p class="text-[11px] text-slate-400 font-mono mt-0.5">@${escapeHtml(user.username)}</p>
+                ${isLeader && user.leaderGroup ? `<p class="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-1">🏷️ Tổ phụ trách: ${escapeHtml(user.leaderGroup)}</p>` : ''}
               </div>
 
               <!-- Menu Actions -->
@@ -337,7 +383,8 @@
       AppState.currentUser = {
         username: match.username,
         name: cleanName,
-        role: match.role || 'worker'
+        role: match.role || 'worker',
+        leaderGroup: match.role === 'leader' ? String(match.leaderGroup || '').trim() : ''
       };
       try {
         localStorage.setItem('cutting_current_user', JSON.stringify(AppState.currentUser));
@@ -349,10 +396,14 @@
       if (typeof syncActiveTabIndicator === 'function') {
         requestAnimationFrame(() => syncActiveTabIndicator(false));
       }
-      showToast(`Xin chào ${cleanName}! Quyền: ${match.role === 'admin' ? '👑 Admin' : '👷 Operator'}`, '👋');
+      const welcomeRole = match.role === 'admin'
+        ? '👑 Admin'
+        : (match.role === 'leader' ? `⭐ Leader${AppState.currentUser.leaderGroup ? ' (' + AppState.currentUser.leaderGroup + ')' : ''}` : '👷 Operator');
+      showToast(`Xin chào ${cleanName}! Quyền: ${welcomeRole}`, '👋');
     }
 
     function logoutUser() {
+      if (typeof exitRosterEditModeIfActive === 'function') exitRosterEditModeIfActive();
       AppState.currentUser = null;
       window.GoogleSheetsApi?.invalidateAccessToken();
       try {
@@ -391,10 +442,13 @@
         const isRootAdmin = acc.username.toLowerCase() === 'admin';
         const isLocked = acc.status === 'locked';
         const isAdmin = acc.role === 'admin';
+        const isLeaderAcc = acc.role === 'leader';
 
         const roleBadge = isAdmin
           ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">👑 Admin</span>`
-          : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">👷 Operator</span>`;
+          : (isLeaderAcc
+              ? `<div><span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800">⭐ Leader</span><div class="text-[10px] font-bold text-amber-700 dark:text-amber-300 mt-0.5">🏷️ ${escapeHtml(acc.leaderGroup || 'Chưa gắn tổ')}</div></div>`
+              : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">👷 Operator</span>`);
 
         const statusBadge = isLocked
           ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-200 dark:border-rose-800">🔒 Đã Khóa</span>`
@@ -421,6 +475,9 @@
                   🔑 Mật khẩu
                 </button>
                 ${(!isRootAdmin && !isMe) ? `
+                  <button type="button" onclick="openEditAccountRoleModal('${escapeHtml(acc.username)}')" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/70 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-700 transition-colors cursor-pointer" title="Đổi phân quyền hoặc tổ phụ trách của Leader">
+                    🏷️ Quyền
+                  </button>
                   <button type="button" onclick="toggleLockAccount('${escapeHtml(acc.username)}')" class="px-2 py-1 rounded-lg text-[11px] font-semibold ${isLocked ? 'bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-950 dark:text-amber-300 border-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'} border transition-colors cursor-pointer" title="${isLocked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}">
                     ${isLocked ? '🔓 Mở khóa' : '🔒 Khóa'}
                   </button>
@@ -437,6 +494,64 @@
       }).join('');
     }
 
+    function onNewAccRoleChange() {
+      const role = document.getElementById('selectNewAccRole')?.value || 'worker';
+      const box = document.getElementById('boxNewAccLeaderGroup');
+      if (box) box.classList.toggle('hidden', role !== 'leader');
+      if (role === 'leader') populateLeaderGroupSelect('selectNewAccLeaderGroup');
+    }
+
+    function openEditAccountRoleModal(username) {
+      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') return;
+      const accounts = AppState.accounts && AppState.accounts.length ? AppState.accounts : loadAccounts();
+      const acc = accounts.find(a => (a.username || '').toLowerCase() === String(username || '').toLowerCase());
+      if (!acc) return;
+      const errEl = document.getElementById('editAccRoleError');
+      if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+      const uEl = document.getElementById('editAccRoleUsername');
+      const lblEl = document.getElementById('editAccRoleDisplay');
+      const roleSel = document.getElementById('inputEditAccRole');
+      if (uEl) uEl.value = acc.username;
+      if (lblEl) lblEl.textContent = `${acc.username} (${sanitizeMojibakeName(acc.name || acc.username, acc.role, acc.username)})`;
+      if (roleSel) roleSel.value = ['admin', 'leader', 'worker'].includes(acc.role) ? acc.role : 'worker';
+      populateLeaderGroupSelect('inputEditAccLeaderGroup', acc.leaderGroup || '');
+      onEditAccRoleChange();
+      openModal('modalEditAccountRole');
+    }
+
+    function onEditAccRoleChange() {
+      const role = document.getElementById('inputEditAccRole')?.value || 'worker';
+      const box = document.getElementById('boxEditAccLeaderGroup');
+      if (box) box.classList.toggle('hidden', role !== 'leader');
+    }
+
+    function submitEditAccountRoleForm(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      if (!AppState.currentUser || AppState.currentUser.role !== 'admin') return;
+      const errEl = document.getElementById('editAccRoleError');
+      const showErr = (m) => { if (errEl) { errEl.textContent = m; errEl.classList.remove('hidden'); } };
+      const username = (document.getElementById('editAccRoleUsername')?.value || '').trim();
+      const role = document.getElementById('inputEditAccRole')?.value || 'worker';
+      const leaderGroup = (document.getElementById('inputEditAccLeaderGroup')?.value || '').trim();
+      if (role === 'leader' && !leaderGroup) {
+        showErr('Vui lòng chọn Tổ/Line phụ trách cho tài khoản Leader!');
+        return;
+      }
+      const accounts = [...(AppState.accounts || loadAccounts())];
+      const acc = accounts.find(a => (a.username || '').toLowerCase() === username.toLowerCase());
+      if (!acc) { showErr('Không tìm thấy tài khoản!'); return; }
+      if (acc.username.toLowerCase() === 'admin' && role !== 'admin') {
+        showErr('Không thể hạ quyền tài khoản admin gốc!');
+        return;
+      }
+      acc.role = ['admin', 'leader', 'worker'].includes(role) ? role : 'worker';
+      acc.leaderGroup = acc.role === 'leader' ? leaderGroup : '';
+      saveAccounts(accounts, true);
+      closeModal('modalEditAccountRole');
+      renderAccountListTable();
+      showToast(`Đã cập nhật quyền "${acc.username}" → ${getRoleLabel(acc.role)}${acc.leaderGroup ? ' (' + acc.leaderGroup + ')' : ''}`, '✓');
+    }
+
     function toggleAddAccountBox() {
       const formBox = document.getElementById('boxAddAccountForm');
       if (!formBox) return;
@@ -446,6 +561,7 @@
         document.getElementById('inputNewAccName').value = '';
         document.getElementById('inputNewAccPassword').value = '';
         document.getElementById('selectNewAccRole').value = 'worker';
+        onNewAccRoleChange();
         const errEl = document.getElementById('newAccErrorMessage');
         if (errEl) errEl.classList.add('hidden');
         setTimeout(() => document.getElementById('inputNewAccUsername')?.focus(), 100);
@@ -478,11 +594,21 @@
         return;
       }
 
+      const normalizedRole = ['admin', 'leader', 'worker'].includes(role) ? role : 'worker';
+      const leaderGroup = normalizedRole === 'leader'
+        ? (document.getElementById('selectNewAccLeaderGroup')?.value || '').trim()
+        : '';
+      if (normalizedRole === 'leader' && !leaderGroup) {
+        if (errEl) { errEl.textContent = 'Vui lòng chọn Tổ/Line phụ trách cho tài khoản Leader!'; errEl.classList.remove('hidden'); }
+        return;
+      }
+
       const newAcc = {
         username: username,
         name: name || username,
         password: password,
-        role: role === 'admin' ? 'admin' : 'worker',
+        role: normalizedRole,
+        leaderGroup: leaderGroup,
         status: 'active',
         createdAt: new Date().toISOString().split('T')[0]
       };
@@ -491,7 +617,7 @@
       saveAccounts(accounts, true);
       renderAccountListTable();
       toggleAddAccountBox();
-      showToast(`Đã tạo tài khoản "${newAcc.username}" (${newAcc.role === 'admin' ? 'Admin' : 'Operator'}) thành công!`, '✓');
+      showToast(`Đã tạo tài khoản "${newAcc.username}" (${getRoleLabel(newAcc.role)}${leaderGroup ? ' · ' + leaderGroup : ''}) thành công!`, '✓');
     }
 
     let changePasswordState = {
@@ -538,7 +664,7 @@
         const safeSelfName = sanitizeMojibakeName(currUser.name || currUser.username, currUser.role, currUser.username);
         if (textUser) textUser.textContent = `${currUser.username} (${safeSelfName})`;
         if (badgeMode) {
-          badgeMode.textContent = currUser.role === 'admin' ? '👑 Admin' : '👷 Operator';
+          badgeMode.textContent = currUser.role === 'admin' ? '👑 Admin' : (currUser.role === 'leader' ? '⭐ Leader' : '👷 Operator');
           badgeMode.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
         }
         if (boxCurrentPass) boxCurrentPass.classList.remove('hidden');
@@ -708,3 +834,8 @@
       renderAccountListTable();
       showToast(`Đã xóa vĩnh viễn tài khoản "${acc.username}"!`, '🗑️');
     }
+
+    window.onNewAccRoleChange = onNewAccRoleChange;
+    window.openEditAccountRoleModal = openEditAccountRoleModal;
+    window.onEditAccRoleChange = onEditAccRoleChange;
+    window.submitEditAccountRoleForm = submitEditAccountRoleForm;

@@ -3,17 +3,23 @@
 // ==========================================
 (() => {
   const ROSTER_SHIFTS = [
-    { code: 'C1',  label: 'Ca 1',       short: 'C1',  desc: '06:00 – 14:00', cellCls: 'bg-amber-100/90 dark:bg-amber-500/25 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-500/50' },
-    { code: 'C2',  label: 'Ca 2',       short: 'C2',  desc: '14:00 – 22:00', cellCls: 'bg-blue-100/90 dark:bg-sky-500/25 text-blue-900 dark:text-sky-200 border-blue-300 dark:border-sky-500/50' },
-    { code: 'C3',  label: 'Ca 3',       short: 'C3',  desc: '22:00 – 06:00', cellCls: 'bg-purple-100/90 dark:bg-violet-500/25 text-purple-900 dark:text-violet-200 border-purple-300 dark:border-violet-500/50' },
-    { code: 'HC',  label: 'Hành chính', short: 'HC',  desc: '07:30 – 16:30', cellCls: 'bg-emerald-100/90 dark:bg-emerald-500/25 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-500/50' },
-    { code: 'OT',  label: 'Tăng ca',    short: 'OT',  desc: 'Tăng ca ngày nghỉ / CN', cellCls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-900 dark:text-orange-200 border-orange-300 dark:border-orange-500/50' },
-    { code: 'OFF', label: 'Nghỉ (OFF)', short: 'OFF', desc: 'Nghỉ định kỳ',  cellCls: 'bg-slate-200/80 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600' },
-    { code: 'P',   label: 'Phép (P)',   short: 'P',   desc: 'Nghỉ phép',     cellCls: 'bg-rose-100/90 dark:bg-rose-500/25 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-500/50' }
+    { code: 'C1',  label: 'Ca 1',               short: 'C1',  desc: '06:00 – 14:00', cellCls: 'bg-amber-100/90 dark:bg-amber-500/25 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-500/50' },
+    { code: 'C2',  label: 'Ca 2',               short: 'C2',  desc: '14:00 – 22:00', cellCls: 'bg-blue-100/90 dark:bg-sky-500/25 text-blue-900 dark:text-sky-200 border-blue-300 dark:border-sky-500/50' },
+    { code: 'C3',  label: 'Ca 3',               short: 'C3',  desc: '22:00 – 06:00', cellCls: 'bg-purple-100/90 dark:bg-violet-500/25 text-purple-900 dark:text-violet-200 border-purple-300 dark:border-violet-500/50' },
+    { code: 'HC',  label: 'Hành chính',         short: 'HC',  desc: '07:30 – 16:30', cellCls: 'bg-emerald-100/90 dark:bg-emerald-500/25 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-500/50' },
+    { code: 'OT',  label: 'Tăng ca',            short: 'OT',  desc: 'Tăng ca ngày nghỉ / CN', cellCls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-900 dark:text-orange-200 border-orange-300 dark:border-orange-500/50' },
+    { code: 'OFF', label: 'Nghỉ (OFF)',         short: 'OFF', desc: 'Nghỉ định kỳ', cellCls: 'bg-slate-200/80 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600' },
+    { code: 'PN',  label: 'Phép năm',           short: 'PN',  desc: 'Nghỉ phép năm (PN)', cellCls: 'bg-pink-100/90 dark:bg-pink-500/25 text-pink-900 dark:text-pink-200 border-pink-300 dark:border-pink-500/50' },
+    { code: 'CP',  label: 'Có phép KL',         short: 'CP',  desc: 'Có phép không lương (CP)', cellCls: 'bg-cyan-100/90 dark:bg-cyan-500/25 text-cyan-900 dark:text-cyan-200 border-cyan-300 dark:border-cyan-500/50' },
+    { code: 'KP',  label: 'Không phép',         short: 'KP',  desc: 'Nghỉ không phép (KP)', cellCls: 'bg-red-100/90 dark:bg-red-500/25 text-red-900 dark:text-red-200 border-red-300 dark:border-red-500/50' },
+    { code: 'BH',  label: 'Bảo hiểm',           short: 'BH',  desc: 'Nghỉ chế độ bảo hiểm (BH)', cellCls: 'bg-indigo-100/90 dark:bg-indigo-500/25 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-500/50' },
+    { code: 'P',   label: 'Phép (cũ)',          short: 'P',   desc: 'Nghỉ phép (dữ liệu cũ)', legacy: true, cellCls: 'bg-rose-100/90 dark:bg-rose-500/25 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-500/50' }
   ];
   const SHIFT_MAP = Object.fromEntries(ROSTER_SHIFTS.map(s => [s.code, s]));
-  const CYCLE_ORDER = ['', 'C1', 'C2', 'C3', 'HC', 'OFF', 'P'];
-  const ROTATE_NEXT = { C3: 'C2', C2: 'C1', C1: 'C3', HC: 'HC', OFF: 'OFF', OT: '', P: '' };
+  const OFF_SHIFT_CODES = new Set(['OFF', 'P', 'PN', 'CP', 'KP', 'BH']);
+  function isOffShift(code) { return OFF_SHIFT_CODES.has(code); }
+  const CYCLE_ORDER = ['', 'C1', 'C2', 'C3', 'HC', 'OFF', 'PN', 'CP', 'KP', 'BH'];
+  const ROTATE_NEXT = { C3: 'C2', C2: 'C1', C1: 'C3', HC: 'HC', OFF: 'OFF', OT: '', P: '', PN: '', CP: '', KP: '', BH: '' };
 
   function parseRosterCell(raw) {
     if (!raw) return { shift: '', ot: 0 };
@@ -31,7 +37,7 @@
     const cleanOt = Number.isFinite(otNum) && otNum > 0 ? Math.round(otNum * 10) / 10 : 0;
     if (!cleanShift && cleanOt > 0) return `OT+${cleanOt}`;
     if (!cleanShift) return '';
-    if (cleanShift === 'OFF' || cleanShift === 'P') return cleanShift;
+    if (isOffShift(cleanShift)) return cleanShift;
     return cleanOt > 0 ? `${cleanShift}+${cleanOt}` : cleanShift;
   }
 
@@ -223,38 +229,82 @@
     return Boolean(typeof AppState !== 'undefined' && AppState.currentUser && AppState.currentUser.role === 'admin');
   }
 
+  function getRosterLeaderGroup() {
+    if (typeof AppState === 'undefined' || !AppState.currentUser || AppState.currentUser.role !== 'leader') return '';
+    return String(AppState.currentUser.leaderGroup || '').trim();
+  }
+
+  function isRosterLeader() {
+    return Boolean(getRosterLeaderGroup());
+  }
+
+  function canToggleRosterEdit() {
+    return isRosterAdmin() || isRosterLeader();
+  }
+
   function canEditRoster() {
     return isRosterAdmin() && rosterEditMode;
   }
 
+  function canLeaderEditStaff(staffObj) {
+    if (!isRosterLeader() || !rosterEditMode || !staffObj) return false;
+    return String(staffObj.group || '').trim() === getRosterLeaderGroup();
+  }
+
+  function canEditCellForStaff(staffObj) {
+    return canEditRoster() || canLeaderEditStaff(staffObj);
+  }
+
   function syncRosterEditModeUI() {
-    if (!isRosterAdmin() && rosterEditMode) {
+    const isAdmin = isRosterAdmin();
+    const isLeader = isRosterLeader();
+    if (!isAdmin && !isLeader && rosterEditMode) {
       rosterEditMode = false;
     }
-    const editing = canEditRoster();
+    const editing = (isAdmin || isLeader) && rosterEditMode;
+    const leaderGroup = isLeader ? getRosterLeaderGroup() : '';
     const btn = document.getElementById('btnToggleRosterEdit');
     if (btn) {
-      btn.innerHTML = editing ? '<span>✓ Xong (Khóa)</span>' : '<span>✏️ Sửa lịch</span>';
-      btn.className = editing
-        ? 'admin-only px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5 ring-2 ring-amber-300/80'
-        : 'admin-only px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5';
-      btn.title = editing ? 'Lưu và khóa lại chế độ chỉ xem' : 'Bật chế độ chỉnh sửa để sắp/sửa lịch đi ca';
+      if (!isAdmin && !isLeader) {
+        btn.classList.add('hidden');
+      } else {
+        btn.innerHTML = editing
+          ? '<span>✓ Xong (Khóa)</span>'
+          : (isLeader ? '<span>✏️ Sửa lịch tổ</span>' : '<span>✏️ Sửa lịch</span>');
+        btn.className = editing
+          ? 'px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5 ring-2 ring-amber-300/80'
+          : (isLeader
+              ? 'px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5'
+              : 'px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5');
+        btn.title = editing
+          ? 'Lưu và khóa lại chế độ chỉ xem'
+          : (isLeader ? `Bật chỉnh sửa trạng thái OT / nghỉ cho tổ ${leaderGroup}` : 'Bật chế độ chỉnh sửa để sắp/sửa lịch đi ca');
+      }
     }
     const badge = document.getElementById('rosterEditStatusBadge');
     if (badge) {
-      badge.textContent = editing ? '✏️ Đang sửa lịch' : '🔒 Chỉ xem';
-      badge.className = editing
-        ? 'admin-only px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[10px] font-bold whitespace-nowrap'
-        : 'admin-only px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-bold whitespace-nowrap';
+      if (!isAdmin && !isLeader) {
+        badge.classList.add('hidden');
+      } else if (isLeader) {
+        badge.textContent = editing ? `✏️ Đang sửa (${leaderGroup})` : `⭐ Tổ ${leaderGroup}`;
+        badge.className = editing
+          ? 'px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[10px] font-bold whitespace-nowrap'
+          : 'px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-bold whitespace-nowrap';
+      } else {
+        badge.textContent = editing ? '✏️ Đang sửa lịch' : '🔒 Chỉ xem';
+        badge.className = editing
+          ? 'px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[10px] font-bold whitespace-nowrap'
+          : 'px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-bold whitespace-nowrap';
+      }
     }
     const toolbar = document.getElementById('rosterEditToolbar');
-    if (toolbar) toolbar.classList.toggle('hidden', !editing);
+    if (toolbar) toolbar.classList.toggle('hidden', !(isAdmin && rosterEditMode));
     const addBtn = document.getElementById('btnAddRosterStaff');
-    if (addBtn) addBtn.classList.toggle('hidden', !editing);
+    if (addBtn) addBtn.classList.toggle('hidden', !(isAdmin && rosterEditMode));
   }
 
   function toggleRosterEditMode(forceState = null) {
-    if (!isRosterAdmin()) {
+    if (!canToggleRosterEdit()) {
       rosterEditMode = false;
       syncRosterEditModeUI();
       return;
@@ -266,13 +316,24 @@
       if (_rosterSavePending) flushRosterSave();
     }
     rosterEditMode = next;
+    const isLeader = isRosterLeader();
+    const leaderGroup = isLeader ? getRosterLeaderGroup() : '';
+    if (next && isLeader && leaderGroup) {
+      _expandedRosterGroups.add(leaderGroup);
+    }
     syncRosterEditModeUI();
     renderRoster();
     if (typeof forceState !== 'boolean') {
-      showToast(
-        next ? '✏️ Đã mở chế độ Sửa Lịch — chọn cọ hoặc bấm ô để xếp ca' : '🔒 Đã lưu và khóa lại chế độ chỉ xem',
-        next ? '✏️' : '🔒'
-      );
+      if (next) {
+        showToast(
+          isLeader
+            ? `✏️ Đã mở chế độ sửa tổ ${leaderGroup} — bấm vào ô nhân viên để đổi tăng ca / nghỉ`
+            : '✏️ Đã mở chế độ Sửa Lịch — chọn cọ hoặc bấm ô để xếp ca',
+          '✏️'
+        );
+      } else {
+        showToast('🔒 Đã lưu và khóa lại chế độ chỉ xem', '🔒');
+      }
     }
   }
 
@@ -419,18 +480,18 @@
     const qShift = document.getElementById('rosterQuickShift');
     const qOt = document.getElementById('rosterQuickOt');
     if (qShift) {
-      if (['C1', 'C2', 'C3', 'HC', 'OFF', ''].includes(brush)) {
+      if (['C1', 'C2', 'C3', 'HC', 'OFF', 'PN', 'CP', 'KP', 'BH', ''].includes(brush)) {
         qShift.value = brush;
-      } else if (brush === 'OT_2' || brush === 'OT_4') {
+      } else if (brush === 'OT_2' || brush === 'OT_3' || brush === 'OT_4') {
         qShift.value = 'KEEP_OT';
-        if (qOt) qOt.value = brush === 'OT_4' ? '4' : '2';
+        if (qOt) qOt.value = brush === 'OT_4' ? '4' : (brush === 'OT_3' ? '3' : '2');
       }
     }
   }
 
   function onRosterQuickShiftChange() {
     const val = document.getElementById('rosterQuickShift')?.value;
-    if (['C1', 'C2', 'C3', 'HC', 'OFF', ''].includes(val)) {
+    if (['C1', 'C2', 'C3', 'HC', 'OFF', 'PN', 'CP', 'KP', 'BH', ''].includes(val)) {
       rosterActiveBrush = val;
       renderRosterBrushBar();
     } else if (val === 'KEEP_OT') {
@@ -495,18 +556,18 @@
       const ot = dayMode === 'OT4' ? 4 : 2;
       if (shift === 'KEEP_OT') {
         const cur = parseRosterCell(currentRaw);
-        const base = (cur.shift && cur.shift !== 'OFF' && cur.shift !== 'P') ? cur.shift : 'OT';
+        const base = (cur.shift && !isOffShift(cur.shift)) ? cur.shift : 'OT';
         return formatRosterCell(base, ot);
       }
       if (shift === '') return '';
-      if (shift === 'OFF' || shift === 'P') return shift;
+      if (isOffShift(shift)) return shift;
       return formatRosterCell(shift, ot);
     }
     // NORMAL
     if (shift === 'KEEP_OT') {
       const cur = parseRosterCell(currentRaw);
       if (defaultOtHours > 0) {
-        const base = (cur.shift && cur.shift !== 'OFF' && cur.shift !== 'P') ? cur.shift : 'OT';
+        const base = (cur.shift && !isOffShift(cur.shift)) ? cur.shift : 'OT';
         return formatRosterCell(base, defaultOtHours);
       }
       return cur.shift === 'OT' ? '' : cur.shift;
@@ -567,7 +628,8 @@
     const key = `${dateISO}|${staffCode}`;
     const btn = _rosterCellBtnMap.get(key) || document.querySelector(`[data-roster-cell="${key}"]`);
     if (!btn) return;
-    applyCellButtonDom(btn, getRosterShift(dateISO, staffCode), canEditRoster());
+    const member = getStaffList().find(x => x.code === staffCode);
+    applyCellButtonDom(btn, getRosterShift(dateISO, staffCode), canEditCellForStaff(member));
   }
 
   function refreshRosterSummaries(affectedStaffCodes = null, affectedDateISOs = null) {
@@ -584,7 +646,7 @@
       let totalOt = 0;
       dates.forEach(d => {
         const parsed = parseRosterCell(getRosterShift(d.iso, m.code));
-        if (parsed.shift && parsed.shift !== 'OFF' && parsed.shift !== 'P') workDays++;
+        if (parsed.shift && !isOffShift(parsed.shift)) workDays++;
         totalOt += parsed.ot;
       });
       const otR = Math.round(totalOt * 10) / 10;
@@ -657,16 +719,16 @@
     const { shift: curShift, ot: curOt } = parseRosterCell(raw);
     let next = '';
 
-    if (rosterActiveBrush === 'OT_2' || rosterActiveBrush === 'OT_4') {
-      const targetOt = rosterActiveBrush === 'OT_4' ? 4 : 2;
-      if (curShift === 'OFF' || curShift === 'P' || !curShift) {
+    if (rosterActiveBrush === 'OT_2' || rosterActiveBrush === 'OT_3' || rosterActiveBrush === 'OT_4') {
+      const targetOt = rosterActiveBrush === 'OT_4' ? 4 : (rosterActiveBrush === 'OT_3' ? 3 : 2);
+      if (isOffShift(curShift) || !curShift) {
         next = curShift === 'OT' && curOt === targetOt ? '' : `OT+${targetOt}`;
       } else {
         const nextOt = curOt === targetOt ? 0 : targetOt;
         next = formatRosterCell(curShift, nextOt);
       }
     } else if (rosterActiveBrush === 'OT_CUSTOM') {
-      const inp = prompt(`Nhập số giờ tăng ca (OT) cho ${staffCode} ngày ${dateISO} (nhập 0 để xóa OT):`, curOt > 0 ? String(curOt) : '4');
+      const inp = prompt(`Nhập số giờ tăng ca (OT) cho ${staffCode} ngày ${dateISO} (nhập 0 để xóa OT):`, curOt > 0 ? String(curOt) : '3');
       if (inp === null) return;
       const val = Number(String(inp).replace(/,/g, '.').trim());
       if (!Number.isFinite(val) || val < 0) {
@@ -676,13 +738,13 @@
       if (val === 0) {
         next = curShift === 'OT' ? '' : curShift;
       } else {
-        const base = (curShift && curShift !== 'OFF' && curShift !== 'P') ? curShift : 'OT';
+        const base = (curShift && !isOffShift(curShift)) ? curShift : 'OT';
         next = formatRosterCell(base, val);
       }
     } else if (rosterActiveBrush === 'CYCLE') {
       const idx = CYCLE_ORDER.indexOf(curShift);
       const nextShift = CYCLE_ORDER[(idx + 1) % CYCLE_ORDER.length];
-      next = formatRosterCell(nextShift, (nextShift && nextShift !== 'OFF' && nextShift !== 'P') ? curOt : 0);
+      next = formatRosterCell(nextShift, (nextShift && !isOffShift(nextShift)) ? curOt : 0);
     } else if (rosterActiveBrush === '') {
       next = '';
     } else {
@@ -747,10 +809,10 @@
 
     let shift = 'C1';
     let defaultOt = 0;
-    if (rosterActiveBrush === 'OT_2' || rosterActiveBrush === 'OT_4') {
+    if (rosterActiveBrush === 'OT_2' || rosterActiveBrush === 'OT_3' || rosterActiveBrush === 'OT_4') {
       shift = 'KEEP_OT';
-      defaultOt = rosterActiveBrush === 'OT_4' ? 4 : 2;
-    } else if (['C1', 'C2', 'C3', 'HC', 'OFF', 'P', ''].includes(rosterActiveBrush)) {
+      defaultOt = rosterActiveBrush === 'OT_4' ? 4 : (rosterActiveBrush === 'OT_3' ? 3 : 2);
+    } else if (['C1', 'C2', 'C3', 'HC', 'OFF', 'PN', 'CP', 'KP', 'BH', 'P', ''].includes(rosterActiveBrush)) {
       shift = rosterActiveBrush;
     }
 
@@ -882,7 +944,7 @@
           const raw = getRosterShift(d.iso, m.code);
           if (!raw) return;
           const { shift, ot } = parseRosterCell(raw);
-          if (shift && shift !== 'OFF' && shift !== 'P') workDays++;
+          if (shift && !isOffShift(shift)) workDays++;
           totalOt += ot;
           const lbl = ot > 0 ? `${shift}+${ot}h` : shift;
           dayParts.push(`${d.dowLabel}:${lbl}`);
@@ -982,7 +1044,7 @@
       const cols = dates.map(d => {
         const raw = getRosterShift(d.iso, m.code);
         const { shift, ot } = parseRosterCell(raw);
-        if (shift && shift !== 'OFF' && shift !== 'P') workDays++;
+        if (shift && !isOffShift(shift)) workDays++;
         totalOt += ot;
         return raw || '';
       });
@@ -990,7 +1052,7 @@
     });
 
     // Dòng tổng nhân sự theo từng ca mỗi ngày
-    ['C1', 'C2', 'C3', 'HC', 'OFF', 'P'].forEach(sc => {
+    ['C1', 'C2', 'C3', 'HC', 'OFF', 'PN', 'CP', 'KP', 'BH'].forEach(sc => {
       const counts = dates.map(d => staff.reduce((sum, m) => sum + (parseRosterCell(getRosterShift(d.iso, m.code)).shift === sc ? 1 : 0), 0));
       rows.push(['', `Tổng ${SHIFT_MAP[sc].label}`, '', ...counts, '', '']);
     });
@@ -1073,8 +1135,9 @@
     if (bar.dataset.initialized !== '1') {
       const brushes = [
         { id: 'CYCLE', label: '👆 Bấm xoay vòng', cls: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600' },
-        ...ROSTER_SHIFTS.filter(s => s.code !== 'OT').map(s => ({ id: s.code, label: `${s.short} · ${s.label}`, cls: s.cellCls })),
+        ...ROSTER_SHIFTS.filter(s => s.code !== 'OT' && !s.legacy).map(s => ({ id: s.code, label: `${s.short} · ${s.label}`, cls: s.cellCls })),
         { id: 'OT_2', label: '⚡ +2h OT', cls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-800 dark:text-orange-200 border-orange-300 dark:border-orange-500/50' },
+        { id: 'OT_3', label: '⚡ +3h OT', cls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-900 dark:text-orange-200 border-orange-300 dark:border-orange-500/60' },
         { id: 'OT_4', label: '⚡ +4h OT', cls: 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-900 dark:text-orange-200 border-orange-400 dark:border-orange-500/60' },
         { id: 'OT_CUSTOM', label: '⚡ OT nhập giờ', cls: 'bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-300 dark:border-orange-700' },
         { id: '', label: '🧹 Tẩy ô', cls: 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800' }
@@ -1138,7 +1201,8 @@
     const rawGroups = Array.from(new Set(staff.map(m => m.group)));
     const groupOrder = sortGroupsForPeriod(rawGroups, dates, allStaff);
     const expandedKey = Array.from(_expandedRosterGroups).sort().join(',');
-    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${canEdit ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${groupOrder.join(',')}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.position || ''}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
+    const roleKey = isRosterAdmin() ? 'A' : (isRosterLeader() ? 'L:' + getRosterLeaderGroup() : 'W');
+    const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${roleKey}|${rosterEditMode ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${groupOrder.join(',')}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.position || ''}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
     // Fast path: cập nhật in-place các ô thay đổi, không dựng lại cả bảng / không nhảy cuộn
     if (container.firstElementChild && structureKey === _lastRenderedStructureKey && _rosterCellBtnMap.size > 0) {
       const changedStaff = new Set();
@@ -1150,7 +1214,7 @@
           const raw = getRosterShift(d.iso, m.code);
           const prevRaw = btn.getAttribute('data-roster-val') || '';
           if (raw !== prevRaw) {
-            applyCellButtonDom(btn, raw, canEdit);
+            applyCellButtonDom(btn, raw, canEditCellForStaff(m));
             changedStaff.add(m.code);
             changedDates.add(d.iso);
           }
@@ -1240,19 +1304,24 @@
           const showCrown = isLeaderRow || isCatCapLead;
           let workDays = 0;
           let totalOt = 0;
+          const canLeaderEditThisRow = canLeaderEditStaff(m);
+          const canEditThisRow = canEdit || canLeaderEditThisRow;
           const cellsHtml = dates.map(d => {
             const raw = getRosterShift(d.iso, m.code);
             const { shift: sc, ot } = parseRosterCell(raw);
-            if (sc && sc !== 'OFF' && sc !== 'P') workDays++;
+            if (sc && !isOffShift(sc)) workDays++;
             totalOt += ot;
             const info = sc ? SHIFT_MAP[sc] : null;
-            const clickAttr = canEdit ? `onmousedown="onRosterCellMouseDown(event, '${d.iso}', '${escapeHtml(m.code)}')" onmouseenter="onRosterCellMouseEnter('${d.iso}', '${escapeHtml(m.code)}')" onclick="onRosterCellClick('${d.iso}', '${escapeHtml(m.code)}')"` : '';
+            const escapedCodeJs = escapeHtml(m.code).replace(/'/g, '&#39;');
+            const clickAttr = canEdit
+              ? `onmousedown="onRosterCellMouseDown(event, '${d.iso}', '${escapedCodeJs}')" onmouseenter="onRosterCellMouseEnter('${d.iso}', '${escapedCodeJs}')" onclick="onRosterCellClick('${d.iso}', '${escapedCodeJs}')" oncontextmenu="event.preventDefault(); openRosterCellEditor('${d.iso}', '${escapedCodeJs}')"`
+              : (canLeaderEditThisRow ? `onclick="openRosterCellEditor('${d.iso}', '${escapedCodeJs}')"` : '');
             const sunBg = !info && d.isSunday ? 'bg-rose-50/40 dark:bg-rose-950/15' : '';
-            const baseTitle = `${m.name}${isLeaderRow ? ' (Leader - tự fill cả tổ)' : ''} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}`;
+            const baseTitle = `${m.name}${isLeaderRow && canEdit ? ' (Leader - tự fill cả tổ)' : (canLeaderEditThisRow ? ' (Bấm để sửa trạng thái)' : '')} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}`;
             const fullTitle = `${baseTitle}${info ? ' • ' + info.label : ''}${ot > 0 ? ' • Tăng ca +' + ot + 'h' : ''}`;
             return `
               <td class="p-1 text-center border-l border-slate-100 dark:border-slate-800/80 ${d.isToday ? 'bg-blue-50/40 dark:bg-sky-950/20' : sunBg}">
-                <button type="button" data-roster-cell="${d.iso}|${escapeHtml(m.code)}" data-roster-val="${escapeHtml(raw)}" data-base-title="${escapeHtml(baseTitle)}" ${clickAttr} class="${getRosterCellClass(info, ot, canEdit)}" title="${escapeHtml(fullTitle)}">${getRosterCellInnerHtml(info, ot)}</button>
+                <button type="button" data-roster-cell="${d.iso}|${escapeHtml(m.code)}" data-roster-val="${escapeHtml(raw)}" data-base-title="${escapeHtml(baseTitle)}" ${clickAttr} class="${getRosterCellClass(info, ot, canEditThisRow)}" title="${escapeHtml(fullTitle)}">${getRosterCellInnerHtml(info, ot)}</button>
               </td>
             `;
           }).join('');
@@ -1488,9 +1557,155 @@
     showToast(`Đã xóa nhân viên ${m.code}`, '🗑️');
   }
 
+  // ---- SỬA NHANH TRẠNG THÁI 1 Ô (CHO LEADER & ADMIN) ----
+  let _cellEditorState = { dateISO: '', staffCode: '', shift: '', ot: 0 };
+  const CELL_EDITOR_WORK_SHIFTS = ['C1', 'C2', 'C3', 'HC'];
+  const CELL_EDITOR_OFF_SHIFTS = ['OFF', 'PN', 'CP', 'KP', 'BH'];
+  const CELL_EDITOR_OT_PRESETS = [0, 1, 2, 3, 4, 8];
+
+  function renderRosterCellEditorControls() {
+    const shiftBox = document.getElementById('rosterCellShiftBtns');
+    const otBox = document.getElementById('rosterCellOtBtns');
+    const offBox = document.getElementById('rosterCellOffBtns');
+    const customOtInp = document.getElementById('inputRosterCellCustomOt');
+    const previewEl = document.getElementById('rosterCellEditorPreview');
+    const { shift, ot } = _cellEditorState;
+
+    if (shiftBox) {
+      shiftBox.innerHTML = CELL_EDITOR_WORK_SHIFTS.map(code => {
+        const info = SHIFT_MAP[code];
+        const active = shift === code;
+        return `<button type="button" onclick="selectRosterCellShift('${code}')" class="px-2 py-2 rounded-xl border font-bold text-xs cursor-pointer transition-all ${info.cellCls} ${active ? 'ring-2 ring-blue-500 scale-[1.03] shadow-sm' : 'opacity-75 hover:opacity-100'}">${info.short}<span class="block text-[9px] font-medium opacity-80">${info.label}</span></button>`;
+      }).join('');
+    }
+    if (otBox) {
+      otBox.innerHTML = CELL_EDITOR_OT_PRESETS.map(h => {
+        const active = Number(ot) === h;
+        const lbl = h === 0 ? '0h' : `+${h}h`;
+        const cls = h === 0
+          ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+          : 'bg-orange-100/95 dark:bg-orange-500/25 text-orange-800 dark:text-orange-200 border-orange-300 dark:border-orange-500/50';
+        return `<button type="button" onclick="selectRosterCellOt(${h})" class="px-1 py-2 rounded-xl border font-mono font-extrabold text-[11px] cursor-pointer transition-all ${cls} ${active ? 'ring-2 ring-orange-500 scale-[1.04] shadow-sm' : 'opacity-75 hover:opacity-100'}">${lbl}</button>`;
+      }).join('');
+    }
+    if (offBox) {
+      offBox.innerHTML = CELL_EDITOR_OFF_SHIFTS.map(code => {
+        const info = SHIFT_MAP[code];
+        const active = shift === code;
+        return `<button type="button" onclick="selectRosterCellShift('${code}')" class="px-2.5 py-2 rounded-xl border font-bold text-[11px] cursor-pointer transition-all text-left ${info.cellCls} ${active ? 'ring-2 ring-blue-500 scale-[1.02] shadow-sm' : 'opacity-80 hover:opacity-100'}"><span class="font-mono font-extrabold">${info.short}</span> · ${info.label}</button>`;
+      }).join('');
+    }
+    if (customOtInp) {
+      const valStr = ot > 0 ? String(ot) : '';
+      if (document.activeElement !== customOtInp) customOtInp.value = valStr;
+    }
+    if (previewEl) {
+      const formatted = formatRosterCell(shift, ot);
+      const parsed = parseRosterCell(formatted);
+      const info = parsed.shift ? SHIFT_MAP[parsed.shift] : null;
+      if (!formatted) {
+        previewEl.innerHTML = '<span class="px-2.5 py-1 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 text-slate-400 font-mono text-xs">Trống</span>';
+      } else {
+        previewEl.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono font-extrabold text-xs ${info ? info.cellCls : ''}">${info ? info.short : parsed.shift}${parsed.ot > 0 ? `<span class="text-orange-600 dark:text-orange-300">+${parsed.ot}h</span>` : ''}${info ? `<span class="font-sans font-semibold text-[10px] opacity-80">(${info.label})</span>` : ''}</span>`;
+      }
+    }
+  }
+
+  function openRosterCellEditor(dateISO, staffCode) {
+    const member = getStaffList().find(x => x.code === staffCode);
+    if (!member) return;
+    if (!canEditCellForStaff(member)) {
+      if (isRosterLeader()) {
+        showToast(rosterEditMode
+          ? `🔒 Bạn chỉ có quyền sửa nhân viên thuộc tổ ${getRosterLeaderGroup()}!`
+          : '🔒 Hãy bấm "✏️ Sửa lịch tổ" trước khi chỉnh sửa!', '🔒');
+      }
+      return;
+    }
+    const parsed = parseRosterCell(getRosterShift(dateISO, staffCode));
+    _cellEditorState = { dateISO, staffCode, shift: parsed.shift, ot: parsed.ot };
+    const titleEl = document.getElementById('rosterCellEditorTitle');
+    const metaEl = document.getElementById('rosterCellEditorMeta');
+    const dParts = String(dateISO || '').split('-');
+    const dateVN = dParts.length === 3 ? `${dParts[2]}/${dParts[1]}/${dParts[0]}` : dateISO;
+    if (titleEl) titleEl.textContent = `✏️ Sửa Trạng Thái — ${member.code}`;
+    if (metaEl) metaEl.textContent = `${member.name} · ${member.group} · Ngày ${dateVN}`;
+    renderRosterCellEditorControls();
+    openModal('modalRosterCellEditor');
+  }
+
+  function selectRosterCellShift(code) {
+    _cellEditorState.shift = code;
+    if (isOffShift(code)) {
+      _cellEditorState.ot = 0;
+    }
+    renderRosterCellEditorControls();
+  }
+
+  function selectRosterCellOt(hours) {
+    const h = Number(hours);
+    const clean = Number.isFinite(h) && h > 0 ? Math.round(h * 10) / 10 : 0;
+    _cellEditorState.ot = clean;
+    if (clean > 0 && isOffShift(_cellEditorState.shift)) {
+      _cellEditorState.shift = '';
+    }
+    renderRosterCellEditorControls();
+  }
+
+  function onRosterCellCustomOtInput() {
+    const inp = document.getElementById('inputRosterCellCustomOt');
+    const raw = String(inp?.value || '').replace(/,/g, '.').trim();
+    if (!raw) {
+      _cellEditorState.ot = 0;
+      renderRosterCellEditorControls();
+      return;
+    }
+    const val = Number(raw);
+    if (!Number.isFinite(val) || val < 0) return;
+    const clean = Math.round(Math.min(16, val) * 10) / 10;
+    _cellEditorState.ot = clean;
+    if (clean > 0 && isOffShift(_cellEditorState.shift)) {
+      _cellEditorState.shift = '';
+    }
+    renderRosterCellEditorControls();
+  }
+
+  function clearRosterCellEditorValue() {
+    _cellEditorState.shift = '';
+    _cellEditorState.ot = 0;
+    renderRosterCellEditorControls();
+  }
+
+  function saveRosterCellEditor() {
+    const { dateISO, staffCode, shift, ot } = _cellEditorState;
+    const member = getStaffList().find(x => x.code === staffCode);
+    if (!member || !canEditCellForStaff(member)) {
+      showToast('🔒 Không có quyền sửa nhân viên này!', '🔒');
+      return;
+    }
+    const nextVal = formatRosterCell(shift, ot);
+    // Luôn chỉ cập nhật đúng 1 ô của 1 nhân viên (không cascade cả tổ dù là dòng Leader)
+    setRosterShiftValue(dateISO, staffCode, nextVal);
+    patchRosterCellOnly(dateISO, staffCode);
+    refreshRosterSummaries([staffCode], [dateISO]);
+    scheduleRosterSave(0);
+    closeModal('modalRosterCellEditor');
+    const parsed = parseRosterCell(nextVal);
+    const lbl = !nextVal
+      ? 'Xóa trống'
+      : `${SHIFT_MAP[parsed.shift]?.label || parsed.shift}${parsed.ot > 0 ? ` +${parsed.ot}h OT` : ''}`;
+    showToast(`Đã cập nhật ${member.code} (${dateISO}): ${lbl}`, '✓');
+  }
+
   window.renderRoster = renderRoster;
   window.toggleRosterEditMode = toggleRosterEditMode;
   window.exitRosterEditModeIfActive = exitRosterEditModeIfActive;
+  window.openRosterCellEditor = openRosterCellEditor;
+  window.selectRosterCellShift = selectRosterCellShift;
+  window.selectRosterCellOt = selectRosterCellOt;
+  window.onRosterCellCustomOtInput = onRosterCellCustomOtInput;
+  window.clearRosterCellEditorValue = clearRosterCellEditorValue;
+  window.saveRosterCellEditor = saveRosterCellEditor;
   window.toggleRosterGroupExpand = toggleRosterGroupExpand;
   window.toggleAllRosterGroupsExpand = toggleAllRosterGroupsExpand;
   window.setGroupLeader = setGroupLeader;
