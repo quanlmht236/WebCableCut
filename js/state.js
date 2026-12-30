@@ -350,7 +350,11 @@ function loadState() {
         const ts = new Date();
         const label = ts.toLocaleDateString('vi-VN') + ' ' + ts.toLocaleTimeString('vi-VN');
         const snapshot = useCloud
-          ? { ...getSyncableAppState(), settings: pickSharedSettings(AppState.settings) }
+          ? {
+              ...getSyncableAppState(),
+              settings: pickSharedSettings(AppState.settings),
+              accounts: Array.isArray(AppState.accounts) ? AppState.accounts : []
+            }
           : AppState;
         const backupData = {
           timestamp: ts.toISOString(),
@@ -840,7 +844,7 @@ function loadState() {
         if (window.firestoreBomUnsubscribe) window.firestoreBomUnsubscribe();
         if (window.firestoreAccountsUnsubscribe) window.firestoreAccountsUnsubscribe();
 
-        window.firestoreAccountsUnsubscribe = accountsDocRef.onSnapshot(accDoc => {
+        window.firestoreAccountsUnsubscribe = accountsDocRef.onSnapshot({ includeMetadataChanges: true }, accDoc => {
           if (accDoc.exists && accDoc.data() && Array.isArray(accDoc.data().accounts)) {
             let cloudAccounts = accDoc.data().accounts;
             let needsCloudFix = false;
@@ -855,7 +859,7 @@ function loadState() {
             });
             AppState.accounts = cloudAccounts;
             try { localStorage.setItem('cutting_accounts', JSON.stringify(AppState.accounts)); } catch (e) {}
-            if (needsCloudFix) {
+            if (needsCloudFix && !accDoc.metadata?.fromCache) {
               accountsDocRef.set({
                 updatedAt: new Date().toISOString(),
                 accounts: cloudAccounts
@@ -891,31 +895,42 @@ function loadState() {
               renderAccountListTable();
             }
           } else {
-            accountsDocRef.set({
-              updatedAt: new Date().toISOString(),
-              accounts: (AppState.accounts && AppState.accounts.length) 
-                ? AppState.accounts 
-                : ((typeof DEFAULT_ACCOUNTS !== 'undefined') ? DEFAULT_ACCOUNTS : [
-                    { username: 'admin', name: 'Quản Lý Xưởng', password: '123', role: 'admin', status: 'active', createdAt: '2026-01-01' },
-                    { username: 'operator', name: 'Operator Xưởng Cắt', password: '123', role: 'worker', status: 'active', createdAt: '2026-01-01' }
-                  ])
-            }, { merge: true }).catch(e => console.warn('Không thể tạo accounts doc:', e));
+            if (accDoc.metadata?.fromCache) return;
+            const fallbackAccounts = (AppState.accounts && AppState.accounts.length)
+              ? AppState.accounts
+              : ((typeof DEFAULT_ACCOUNTS !== 'undefined') ? DEFAULT_ACCOUNTS : [
+                  { username: 'admin', name: 'Quản Lý Xưởng', password: '123', role: 'admin', status: 'active', createdAt: '2026-01-01' },
+                  { username: 'operator', name: 'Operator Xưởng Cắt', password: '123', role: 'worker', status: 'active', createdAt: '2026-01-01' }
+                ]);
+            firestoreDb.runTransaction(async transaction => {
+              const snap = await transaction.get(accountsDocRef);
+              if (snap.exists && Array.isArray(snap.data()?.accounts)) return;
+              transaction.set(accountsDocRef, {
+                updatedAt: new Date().toISOString(),
+                accounts: fallbackAccounts
+              }, { merge: true });
+            }).catch(e => console.warn('Không thể tạo accounts doc:', e));
           }
         }, err => console.warn('Lỗi đồng bộ accounts:', err));
 
-        window.firestoreBomUnsubscribe = bomDocRef.onSnapshot(bomDoc => {
+        window.firestoreBomUnsubscribe = bomDocRef.onSnapshot({ includeMetadataChanges: true }, bomDoc => {
           if (bomDoc.exists && bomDoc.data() && bomDoc.data().items) {
             AppState.bomData = bomDoc.data().items;
             try { localStorage.setItem('cached_bom_data', JSON.stringify(AppState.bomData)); } catch (e) {}
             updateBomBadges();
             renderAll();
           } else {
-            // Khởi tạo document bom_catalog lần đầu trên Firestore từ 1.114 mã BOM.xlsx
-            bomDocRef.set({
-              updatedAt: new Date().toISOString(),
-              totalCount: Object.keys(AppState.bomData || DEFAULT_BOM_DATA).length,
-              items: AppState.bomData || DEFAULT_BOM_DATA
-            }, { merge: true }).catch(e => console.warn('Không thể tạo bom_catalog:', e));
+            if (bomDoc.metadata?.fromCache) return;
+            const fallbackItems = AppState.bomData || DEFAULT_BOM_DATA;
+            firestoreDb.runTransaction(async transaction => {
+              const snap = await transaction.get(bomDocRef);
+              if (snap.exists && snap.data()?.items) return;
+              transaction.set(bomDocRef, {
+                updatedAt: new Date().toISOString(),
+                totalCount: Object.keys(fallbackItems).length,
+                items: fallbackItems
+              }, { merge: true });
+            }).catch(e => console.warn('Không thể tạo bom_catalog:', e));
           }
         }, err => console.warn('Lỗi đồng bộ bom_catalog:', err));
 

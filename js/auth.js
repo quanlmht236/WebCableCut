@@ -420,14 +420,16 @@
                 <button type="button" onclick="openChangePasswordModal('${escapeHtml(acc.username)}')" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer" title="Đổi hoặc đặt lại mật khẩu cho tài khoản này">
                   🔑 Mật khẩu
                 </button>
-                ${!isRootAdmin ? `
+                ${(!isRootAdmin && !isMe) ? `
                   <button type="button" onclick="toggleLockAccount('${escapeHtml(acc.username)}')" class="px-2 py-1 rounded-lg text-[11px] font-semibold ${isLocked ? 'bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-950 dark:text-amber-300 border-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'} border transition-colors cursor-pointer" title="${isLocked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}">
                     ${isLocked ? '🔓 Mở khóa' : '🔒 Khóa'}
                   </button>
                   <button type="button" onclick="deleteAccount('${escapeHtml(acc.username)}')" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/60 border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer" title="Xóa vĩnh viễn tài khoản">
                     🗑️ Xóa
                   </button>
-                ` : '<span class="text-[10px] text-slate-400 italic px-2">Cố định</span>'}
+                ` : (isRootAdmin
+                  ? '<span class="text-[10px] text-slate-400 italic px-2">Cố định</span>'
+                  : '<span class="text-[10px] text-blue-500 dark:text-sky-400 font-semibold italic px-2">Đang dùng</span>')}
               </div>
             </td>
           </tr>
@@ -671,6 +673,10 @@
       if (!acc) return;
       if (acc.username.toLowerCase() === 'admin') {
         alert('Không thể khóa tài khoản quản trị viên gốc (admin)!');
+        return;
+      }
+      if (AppState.currentUser && AppState.currentUser.username.toLowerCase() === acc.username.toLowerCase()) {
+        alert('Bạn không thể tự khóa tài khoản đang đăng nhập!');
         return;
       }
 
