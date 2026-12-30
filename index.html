@@ -754,12 +754,12 @@
           </div>
 
           <!-- Lọc Tổ & Tìm nhân viên -->
-          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <select id="rosterFilterGroup" onchange="onRosterFilterGroupChange()" class="flex-1 sm:flex-none px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500">
+          <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+            <select id="rosterFilterGroup" onchange="onRosterFilterGroupChange()" class="min-w-0 w-full sm:w-auto order-2 sm:order-1 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500">
               <option value="ALL">-- Tất cả tổ --</option>
             </select>
-            <input type="text" id="rosterSearchInput" oninput="onRosterSearchInput()" placeholder="🔍 Tìm tên hoặc mã AF..." class="flex-1 sm:w-48 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500" />
-            <button type="button" id="btnRosterToggleExpandAll" onclick="toggleAllRosterGroupsExpand()" class="px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-amber-700/70 bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-200 text-xs font-bold cursor-pointer whitespace-nowrap" title="Mở rộng toàn bộ nhân viên hoặc thu gọn chỉ hiện Leader các line">
+            <input type="text" id="rosterSearchInput" oninput="onRosterSearchInput()" placeholder="🔍 Tìm tên hoặc mã AF..." class="col-span-2 sm:w-48 min-w-0 order-1 sm:order-2 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-500" />
+            <button type="button" id="btnRosterToggleExpandAll" onclick="toggleAllRosterGroupsExpand()" class="w-full sm:w-auto justify-center order-3 inline-flex items-center px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-amber-700/70 bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-200 text-xs font-bold cursor-pointer whitespace-nowrap" title="Mở rộng toàn bộ nhân viên hoặc thu gọn chỉ hiện Leader các line">
               👥 Hiện tất cả NV
             </button>
           </div>
@@ -830,7 +830,7 @@
 
       <!-- BẢNG LỊCH ĐI CA -->
       <div id="rosterTableCard" class="bg-white no-glass-blur rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div id="rosterTableContainer" class="overflow-x-auto max-h-[78vh] overflow-y-auto custom-scroll"></div>
+        <div id="rosterTableContainer" class="overflow-x-auto overscroll-x-contain max-h-[78vh] overflow-y-auto custom-scroll"></div>
       </div>
     </section>
     <section id="content-wos" class="hidden space-y-6">
@@ -3129,7 +3129,7 @@
   <script src="js/sync-sheets.js?v=20261228_1"></script>
   <script src="js/stock-bom.js?v=20261229_3"></script>
   <script src="js/schedule.js?v=20261228_3"></script>
-  <script src="js/roster.js?v=20261230_7"></script>
+  <script src="js/roster.js?v=20261230_8"></script>
   <script src="js/ai-agent.js?v=20261207_4"></script>
   <script src="js/app.js?v=20261229_2"></script>
 </body>

@@ -770,6 +770,8 @@
     // Cập nhật tổng quân số + OT của các cột ngày bị ảnh hưởng (hoặc toàn bộ cột đang hiển thị)
     const targetDates = affectedDateISOs ? new Set(affectedDateISOs) : null;
     const baseColCls = 'px-1 py-1.5 text-center font-mono text-[11px] font-extrabold border-l border-slate-200/70 dark:border-slate-700/70';
+    const colBorderCls = 'border-t border-slate-200/80 dark:border-slate-700/80';
+    const otBorderCls = 'border-t border-orange-200/80 dark:border-orange-800/60';
     dates.forEach(d => {
       if (targetDates && !targetDates.has(d.iso)) return;
       const counts = { C1: 0, C2: 0, C3: 0, HC: 0 };
@@ -785,14 +787,14 @@
         if (!td) return;
         const cnt = counts[code];
         td.textContent = cnt;
-        td.className = `${baseColCls} ${cnt > 0 ? '' : 'text-slate-300 dark:text-slate-600'}`;
+        td.className = `${baseColCls} ${colBorderCls} ${cnt > 0 ? '' : 'text-slate-300 dark:text-slate-600'}`;
       });
       const otKey = `OT|${d.iso}`;
       const otTd = _rosterColSumMap.get(otKey) || document.querySelector(`[data-roster-colsum="${otKey}"]`);
       if (otTd) {
         const h = Math.round(otSum * 10) / 10;
         otTd.textContent = h > 0 ? `${h}h` : '0';
-        otTd.className = `${baseColCls} ${h > 0 ? 'text-orange-600 dark:text-orange-300' : 'text-slate-300 dark:text-slate-600'}`;
+        otTd.className = `${baseColCls} ${otBorderCls} ${h > 0 ? 'text-orange-600 dark:text-orange-300' : 'text-slate-300 dark:text-slate-600'}`;
       }
     });
 
@@ -1338,7 +1340,7 @@
     updateRosterKpisAndTotals();
 
     const isMonth = rosterViewMode === 'month';
-    const cellW = isMonth ? 'min-w-[44px] w-[44px]' : 'min-w-[70px] sm:min-w-[82px]';
+    const cellW = isMonth ? 'min-w-[44px] w-[44px]' : 'min-w-[64px] sm:min-w-[82px]';
 
     const headDaysHtml = dates.map(d => `
       <th class="px-1.5 py-2 text-center border-b border-l border-slate-200 dark:border-slate-700/80 ${cellW} ${d.isToday ? 'bg-blue-50/90 dark:bg-sky-900/40 text-blue-700 dark:text-sky-300' : (d.isSunday ? 'bg-rose-50/70 dark:bg-rose-950/30 text-rose-600 dark:text-rose-300' : '')}">
@@ -1361,8 +1363,8 @@
         const prevGroupHasLeader = gIdx > 0 ? Boolean(getLineLeaderForGroup(groupOrder[gIdx - 1], allStaff)) : true;
         if (gIdx > 0 && !prevGroupHasLeader && hasLeader) {
           bodyHtml += `
-            <tr aria-hidden="true" class="bg-slate-200/45 dark:bg-slate-950/60 border-y border-slate-300/60 dark:border-slate-700/70">
-              <td colspan="${dates.length + 3}" class="h-3.5 p-0"></td>
+            <tr aria-hidden="true">
+              <td colspan="${dates.length + 3}" class="h-3 p-0 bg-slate-200/70 dark:bg-slate-950 border-y border-slate-300/60 dark:border-slate-700/70"></td>
             </tr>
           `;
         }
@@ -1381,9 +1383,9 @@
         if (hasLeader) {
           const leaderDisplayName = formatLeaderDisplayName(leader.name);
           bodyHtml += `
-            <tr onclick="toggleRosterGroupExpand('${escapedGroupJs}')" class="bg-slate-100/90 dark:bg-slate-800/80 hover:bg-amber-50/70 dark:hover:bg-slate-700/70 cursor-pointer transition-colors">
-              <td colspan="${dates.length + 3}" class="px-2.5 sm:px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
-                <div class="sticky left-2.5 sm:left-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 max-w-[calc(100vw-2.25rem)] sm:max-w-none">
+            <tr onclick="toggleRosterGroupExpand('${escapedGroupJs}')" class="bg-slate-100 dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-slate-700 cursor-pointer transition-colors">
+              <td colspan="${dates.length + 3}" class="px-2.5 sm:px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide border-b border-slate-200/90 dark:border-slate-700/80">
+                <div class="sticky left-2.5 sm:left-3 inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 max-w-[calc(100vw-2.25rem)] sm:max-w-none">
                   <span>🏷️ ${escapeHtml(groupName)}</span>
                   <span class="font-normal text-slate-400">(${orderedMembers.length} người · 👑 Leader: <b class="text-amber-700 dark:text-amber-300" title="${escapeHtml(leader.name)}">${escapeHtml(leaderDisplayName)}</b>)</span>
                   <span class="px-1.5 py-0.5 rounded bg-white/90 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">${isExpanded ? '▼ Ẩn ' + otherCount + ' NV' : '▶ Xem ' + otherCount + ' NV'}</span>
@@ -1394,8 +1396,8 @@
           `;
         } else {
           bodyHtml += `
-            <tr class="bg-slate-100/80 dark:bg-slate-800/70">
-              <td colspan="${dates.length + 3}" class="px-2.5 sm:px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide">
+            <tr class="bg-slate-100 dark:bg-slate-800">
+              <td colspan="${dates.length + 3}" class="px-2.5 sm:px-3 py-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tracking-wide border-b border-slate-200/90 dark:border-slate-700/80">
                 <div class="sticky left-2.5 sm:left-3 inline-flex flex-wrap items-center gap-1.5 max-w-[calc(100vw-2.25rem)] sm:max-w-none">
                   <span>🏷️ ${escapeHtml(groupName)}</span>
                   <span class="font-normal text-slate-400">(${members.length} người)</span>
@@ -1427,7 +1429,7 @@
             const baseTitle = `${m.name}${isLeaderRow ? ' (Line Leader)' : (canLeaderEditThisRow ? ' (Bấm để sửa trạng thái)' : '')} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}`;
             const fullTitle = `${baseTitle}${info ? ' • ' + info.label : ''}${ot > 0 ? ' • Tăng ca +' + ot + 'h' : ''}`;
             return `
-              <td class="p-1 text-center border-l border-slate-100 dark:border-slate-800/80 ${d.isToday ? 'bg-blue-50/40 dark:bg-sky-950/20' : sunBg}">
+              <td class="p-1 text-center border-b border-slate-100 dark:border-slate-800/70 border-l border-slate-100 dark:border-slate-800/80 ${d.isToday ? 'bg-blue-50/40 dark:bg-sky-950/20' : sunBg}">
                 <button type="button" data-roster-cell="${d.iso}|${escapeHtml(m.code)}" data-roster-val="${escapeHtml(raw)}" data-base-title="${escapeHtml(baseTitle)}" ${clickAttr} class="${getRosterCellClass(info, ot, canEditThisRow)}" title="${escapeHtml(fullTitle)}">${getRosterCellInnerHtml(info, ot)}</button>
               </td>
             `;
@@ -1437,11 +1439,14 @@
           const isMe = curUserName && m.name.toLowerCase() === curUserName;
           const otRounded = Math.round(totalOt * 10) / 10;
           const stickyBg = showCrown
-            ? 'bg-amber-50/95 dark:bg-slate-900/95'
-            : 'bg-white/95 dark:bg-slate-900/95';
+            ? 'bg-[#fffbeb] dark:bg-slate-900'
+            : 'bg-white dark:bg-slate-900';
+          const leaderActionWrapCls = (canEdit || canLeaderEditThisRow)
+            ? 'inline-flex flex-wrap items-center gap-1 shrink-0 pt-0.5 sm:pt-0'
+            : 'hidden sm:inline-flex items-center gap-1 shrink-0';
           const rowActionsHtml = isLeaderRow
-            ? `<div class="inline-flex flex-wrap items-center gap-1 shrink-0 pt-0.5 sm:pt-0">
-                <button type="button" onclick="toggleRosterGroupExpand('${escapedGroupJs}')" class="px-1.5 py-0.5 rounded bg-amber-100/90 dark:bg-amber-900/50 hover:bg-amber-200 text-[9px] font-bold text-amber-800 dark:text-amber-200 cursor-pointer" title="${isExpanded ? 'Thu gọn danh sách NV' : 'Mở xem để chỉnh lẻ nhân viên'}">${isExpanded ? '▼ Ẩn' : `▶ +${otherCount} NV`}</button>
+            ? `<div class="${leaderActionWrapCls}">
+                <button type="button" onclick="toggleRosterGroupExpand('${escapedGroupJs}')" class="hidden sm:inline-block px-1.5 py-0.5 rounded bg-amber-100/90 dark:bg-amber-900/50 hover:bg-amber-200 text-[9px] font-bold text-amber-800 dark:text-amber-200 cursor-pointer" title="${isExpanded ? 'Thu gọn danh sách NV' : 'Mở xem để chỉnh lẻ nhân viên'}">${isExpanded ? '▼ Ẩn' : `▶ +${otherCount} NV`}</button>
                 ${canEdit ? `<button type="button" onclick="quickFillStaffWeek('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[9px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer" title="Điền nhanh cho riêng Leader theo cọ đang chọn">Điền</button>` : ''}
                 ${(canEdit || canLeaderEditThisRow) ? `<button type="button" onclick="copyStaffScheduleToGroup('${escapeHtml(m.code)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[9px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer" title="Đồng bộ lịch của Leader sang toàn bộ tổ ${escapeHtml(groupName)}">Đồng bộ</button>` : ''}
               </div>`
@@ -1463,30 +1468,30 @@
                         ? '<span class="text-[11px]" title="Cable &amp; Fanout Supply Operator">📦</span>'
                         : '')));
           const supplySubHtml = supplyOpText
-            ? `<div class="text-[10px] font-medium leading-snug mt-0.5 whitespace-normal sm:whitespace-nowrap w-full sm:max-w-[340px] sm:truncate" title="Cable &amp; Fanout Supply Operator: ${escapeHtml(supplyOpText)}"><span class="text-slate-500 dark:text-slate-400">Cable &amp; Fanout Supply Operator:</span> <span class="font-bold text-teal-700 dark:text-teal-300">${escapeHtml(supplyOpText)}</span></div>`
+            ? `<div class="text-[9.5px] sm:text-[10px] font-medium leading-tight mt-0.5 whitespace-normal sm:whitespace-nowrap w-full sm:max-w-[340px] sm:truncate" title="Cable &amp; Fanout Supply Operator: ${escapeHtml(supplyOpText)}"><span class="text-slate-500 dark:text-slate-400">Cable &amp; Fanout Supply Operator:</span> <span class="block sm:inline font-bold text-[10px] text-teal-700 dark:text-teal-300 mt-0.5 sm:mt-0">${escapeHtml(supplyOpText)}</span></div>`
             : (isMemberSupply && !m.position
-                ? `<div class="text-[10px] font-medium text-teal-700/90 dark:text-teal-300/85 leading-tight mt-0.5 truncate w-full sm:max-w-[245px]" title="Cable &amp; Fanout Supply Operator">Cable &amp; Fanout Supply Operator</div>`
+                ? `<div class="text-[9.5px] sm:text-[10px] font-medium text-teal-700/90 dark:text-teal-300/85 leading-tight mt-0.5 whitespace-normal sm:whitespace-nowrap sm:truncate w-full sm:max-w-[245px]" title="Cable &amp; Fanout Supply Operator">Cable &amp; Fanout Supply Operator</div>`
                 : '');
           bodyHtml += `
-            <tr class="${showCrown ? 'bg-amber-50/35 dark:bg-amber-950/15' : ''} hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800/70 ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
-              <td class="sm:sticky sm:left-0 z-10 ${stickyBg} px-2 sm:px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-700/70 min-w-[76px] w-[76px] max-w-[76px] sm:min-w-[92px] sm:w-[92px] sm:max-w-[92px]">
+            <tr class="${showCrown ? 'bg-amber-50/35 dark:bg-amber-950/15' : ''} hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors ${isMe ? 'ring-1 ring-inset ring-blue-400/60' : ''}">
+              <td class="sm:sticky sm:left-0 z-10 sm:z-20 ${stickyBg} px-1.5 sm:px-2.5 py-2 font-mono font-bold text-[11px] text-blue-700 dark:text-sky-300 whitespace-nowrap border-b border-slate-100 dark:border-slate-800/70 border-r border-slate-200/70 dark:border-slate-700/70 min-w-[68px] w-[68px] max-w-[68px] sm:min-w-[92px] sm:w-[92px] sm:max-w-[92px]">
                 <div class="flex items-center justify-between gap-1.5">
                   <span>${isSubRow ? '<span class="text-slate-300 dark:text-slate-600 mr-0.5">↳</span>' : ''}${escapeHtml(m.code)}</span>
                   ${canEdit ? `<button type="button" onclick="openStaffEditorModal('${escapeHtml(m.id)}')" class="text-slate-400 hover:text-blue-600 text-[10px] cursor-pointer" title="Sửa nhân viên / Leader">✏️</button>` : ''}
                 </div>
               </td>
-              <td class="sticky left-0 sm:left-[92px] z-10 ${stickyBg} px-2 sm:px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_rgba(0,0,0,0.04)] min-w-[172px] max-w-[188px] sm:min-w-[190px] sm:max-w-none align-top sm:align-middle">
+              <td class="sticky left-0 sm:left-[92px] z-20 ${stickyBg} px-2 sm:px-2.5 py-2 font-semibold text-xs text-slate-800 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800/70 border-r border-slate-200 dark:border-slate-700 shadow-[4px_0_10px_-3px_rgba(15,23,42,0.12)] dark:shadow-[4px_0_12px_-3px_rgba(0,0,0,0.45)] min-w-[136px] w-[142px] max-w-[148px] sm:min-w-[190px] sm:w-auto sm:max-w-none align-top sm:align-middle">
                 <div class="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2 min-w-0">
                   <div class="min-w-0 w-full sm:w-auto sm:flex-1">
                     <span class="flex items-center gap-1 w-full sm:max-w-[240px] whitespace-nowrap" title="${escapeHtml(m.name)}${isLeaderRow ? ' (Line Leader)' : (isCatCapLead ? ' (Operations & Coordination)' : '')}">${roleIcon}<span class="truncate">${escapeHtml(displayName)}</span></span>
-                    ${m.position ? `<div class="text-[10px] font-medium ${isCatCapLead ? 'text-amber-700/90 dark:text-amber-300/85' : 'text-slate-500 dark:text-slate-400'} leading-tight mt-0.5 truncate w-full sm:max-w-[245px]" title="${escapeHtml(m.position)}">${escapeHtml(m.position)}</div>` : ''}
+                    ${m.position ? `<div class="text-[9.5px] sm:text-[10px] font-medium ${isCatCapLead ? 'text-amber-700/90 dark:text-amber-300/85' : 'text-slate-500 dark:text-slate-400'} leading-tight mt-0.5 whitespace-normal sm:whitespace-nowrap sm:truncate w-full sm:max-w-[245px]" title="${escapeHtml(m.position)}">${escapeHtml(m.position)}</div>` : ''}
                     ${supplySubHtml}
                   </div>
                   ${rowActionsHtml}
                 </div>
               </td>
               ${cellsHtml}
-              <td data-roster-rowsum="${escapeHtml(m.code)}" class="px-2 py-1.5 text-center font-mono text-xs border-l border-slate-200 dark:border-slate-700 whitespace-nowrap">
+              <td data-roster-rowsum="${escapeHtml(m.code)}" class="px-2 py-1.5 text-center font-mono text-xs border-b border-slate-100 dark:border-slate-800/70 border-l border-slate-200 dark:border-slate-700 whitespace-nowrap">
                 <div><span class="font-extrabold text-slate-900 dark:text-white">${workDays}</span><span class="text-[10px] text-slate-400">n</span></div>
                 ${otRounded > 0 ? `<div class="text-[10px] font-extrabold text-orange-600 dark:text-orange-300">⚡${otRounded}h</div>` : ''}
               </td>
@@ -1501,16 +1506,16 @@
       const info = SHIFT_MAP[sc];
       const cells = dates.map(d => {
         const cnt = staff.reduce((sum, m) => sum + (parseRosterCell(getRosterShift(d.iso, m.code)).shift === sc ? 1 : 0), 0);
-        return `<td data-roster-colsum="${sc}|${d.iso}" class="px-1 py-1.5 text-center font-mono text-[11px] font-extrabold border-l border-slate-200/70 dark:border-slate-700/70 ${cnt > 0 ? '' : 'text-slate-300 dark:text-slate-600'}">${cnt}</td>`;
+        return `<td data-roster-colsum="${sc}|${d.iso}" class="px-1 py-1.5 text-center font-mono text-[11px] font-extrabold border-t border-slate-200/80 dark:border-slate-700/80 border-l border-slate-200/70 dark:border-slate-700/70 ${cnt > 0 ? '' : 'text-slate-300 dark:text-slate-600'}">${cnt}</td>`;
       }).join('');
       return `
-        <tr class="border-t border-slate-200/80 dark:border-slate-700/80 bg-slate-50/90 dark:bg-slate-900/80">
-          <td colspan="2" class="sticky left-0 z-10 bg-slate-50/95 dark:bg-slate-900/95 px-3 py-1.5 text-[11px] font-bold border-r border-slate-200 dark:border-slate-700">
+        <tr class="bg-slate-50 dark:bg-slate-900">
+          <td colspan="2" class="sticky left-0 z-20 bg-slate-50 dark:bg-slate-900 px-2.5 sm:px-3 py-1.5 text-[11px] font-bold border-t border-slate-200/80 dark:border-slate-700/80 border-r border-slate-200 dark:border-slate-700 shadow-[4px_0_10px_-3px_rgba(15,23,42,0.12)] dark:shadow-[4px_0_12px_-3px_rgba(0,0,0,0.45)]">
             <span class="inline-block px-1.5 py-0.5 rounded border text-[10px] font-mono mr-1.5 ${info.cellCls}">${info.short}</span>
             <span>Sỉ số ${info.label}</span>
           </td>
           ${cells}
-          <td class="border-l border-slate-200 dark:border-slate-700"></td>
+          <td class="border-t border-slate-200/80 dark:border-slate-700/80 border-l border-slate-200 dark:border-slate-700"></td>
         </tr>
       `;
     }).join('') + (() => {
@@ -1518,26 +1523,26 @@
       const otCells = dates.map(d => {
         const h = Math.round(staff.reduce((sum, m) => sum + parseRosterCell(getRosterShift(d.iso, m.code)).ot, 0) * 10) / 10;
         grandOt += h;
-        return `<td data-roster-colsum="OT|${d.iso}" class="px-1 py-1.5 text-center font-mono text-[11px] font-extrabold border-l border-slate-200/70 dark:border-slate-700/70 ${h > 0 ? 'text-orange-600 dark:text-orange-300' : 'text-slate-300 dark:text-slate-600'}">${h > 0 ? h + 'h' : '0'}</td>`;
+        return `<td data-roster-colsum="OT|${d.iso}" class="px-1 py-1.5 text-center font-mono text-[11px] font-extrabold border-t border-orange-200/80 dark:border-orange-800/60 border-l border-slate-200/70 dark:border-slate-700/70 ${h > 0 ? 'text-orange-600 dark:text-orange-300' : 'text-slate-300 dark:text-slate-600'}">${h > 0 ? h + 'h' : '0'}</td>`;
       }).join('');
       return `
-        <tr class="border-t border-orange-200/80 dark:border-orange-800/60 bg-orange-50/70 dark:bg-orange-950/30">
-          <td colspan="2" class="sticky left-0 z-10 bg-orange-50/95 dark:bg-orange-950/90 px-3 py-1.5 text-[11px] font-bold text-orange-800 dark:text-orange-200 border-r border-slate-200 dark:border-slate-700">
+        <tr class="bg-orange-50 dark:bg-slate-900">
+          <td colspan="2" class="sticky left-0 z-20 bg-orange-50 dark:bg-slate-900 px-2.5 sm:px-3 py-1.5 text-[11px] font-bold text-orange-800 dark:text-orange-200 border-t border-orange-200/80 dark:border-orange-800/60 border-r border-slate-200 dark:border-slate-700 shadow-[4px_0_10px_-3px_rgba(15,23,42,0.12)] dark:shadow-[4px_0_12px_-3px_rgba(0,0,0,0.45)]">
             <span class="inline-block px-1.5 py-0.5 rounded border text-[10px] font-mono mr-1.5 ${SHIFT_MAP.OT.cellCls}">OT</span>
             <span>Tổng giờ Tăng Ca</span>
           </td>
           ${otCells}
-          <td id="rosterGrandOtCell" class="px-2 py-1.5 text-center font-mono text-[11px] font-extrabold text-orange-600 dark:text-orange-300 border-l border-slate-200 dark:border-slate-700">${Math.round(grandOt * 10) / 10}h</td>
+          <td id="rosterGrandOtCell" class="px-2 py-1.5 text-center font-mono text-[11px] font-extrabold text-orange-600 dark:text-orange-300 border-t border-orange-200/80 dark:border-orange-800/60 border-l border-slate-200 dark:border-slate-700">${Math.round(grandOt * 10) / 10}h</td>
         </tr>
       `;
     })();
 
     container.innerHTML = `
-      <table class="w-full text-left border-collapse text-xs">
+      <table class="w-full text-left border-separate border-spacing-0 text-xs">
         <thead class="bg-slate-50 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 sticky top-0 z-20">
           <tr>
-            <th class="sm:sticky sm:left-0 z-20 sm:z-30 bg-slate-50 dark:bg-slate-900 px-2 sm:px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[76px] w-[76px] max-w-[76px] sm:min-w-[92px] sm:w-[92px] sm:max-w-[92px]">Mã NV</th>
-            <th class="sticky left-0 sm:left-[92px] z-30 bg-slate-50 dark:bg-slate-900 px-2 sm:px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[172px] max-w-[188px] sm:min-w-[190px] sm:max-w-none">Họ Tên</th>
+            <th class="sm:sticky sm:left-0 z-20 sm:z-30 bg-slate-50 dark:bg-slate-900 px-1.5 sm:px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[68px] w-[68px] max-w-[68px] sm:min-w-[92px] sm:w-[92px] sm:max-w-[92px]">Mã NV</th>
+            <th class="sticky left-0 sm:left-[92px] z-30 bg-slate-50 dark:bg-slate-900 px-2 sm:px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 shadow-[4px_0_10px_-3px_rgba(15,23,42,0.12)] dark:shadow-[4px_0_12px_-3px_rgba(0,0,0,0.45)] min-w-[136px] w-[142px] max-w-[148px] sm:min-w-[190px] sm:w-auto sm:max-w-none">Họ Tên</th>
             ${headDaysHtml}
             <th class="px-2 py-2.5 text-center border-b border-l border-slate-200 dark:border-slate-700 min-w-[68px]">Công/OT</th>
           </tr>
