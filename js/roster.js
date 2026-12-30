@@ -344,8 +344,39 @@
     return Boolean(getRosterLeaderGroup());
   }
 
+  const SELF_EDIT_ROSTER_MAP = {
+    dongtruong: 'AF3003',
+    tan2002: 'AF1159'
+  };
+  const SELF_EDIT_STAFF_CODES = new Set(['AF3003', 'AF1159']);
+
+  function getRosterSelfEditableStaffCode() {
+    if (typeof AppState === 'undefined' || !AppState.currentUser) return '';
+    if (isRosterAdmin() || isRosterLeader()) return '';
+    const uname = String(AppState.currentUser.username || '').trim().toLowerCase();
+    if (SELF_EDIT_ROSTER_MAP[uname]) return SELF_EDIT_ROSTER_MAP[uname];
+    const curName = String(AppState.currentUser.name || '').trim().toLowerCase();
+    if (!curName) return '';
+    const matched = getStaffList().find(m =>
+      m && SELF_EDIT_STAFF_CODES.has(String(m.code || '').trim().toUpperCase()) &&
+      String(m.name || '').trim().toLowerCase() === curName
+    );
+    return matched ? String(matched.code).trim().toUpperCase() : '';
+  }
+
+  function isRosterSelfEditor() {
+    return Boolean(getRosterSelfEditableStaffCode());
+  }
+
+  function canSelfEditStaff(staffObj) {
+    if (!rosterEditMode || !staffObj) return false;
+    const selfCode = getRosterSelfEditableStaffCode();
+    if (!selfCode) return false;
+    return String(staffObj.code || '').trim().toUpperCase() === selfCode;
+  }
+
   function canToggleRosterEdit() {
-    return isRosterAdmin() || isRosterLeader();
+    return isRosterAdmin() || isRosterLeader() || isRosterSelfEditor();
   }
 
   function canEditRoster() {
@@ -358,44 +389,59 @@
   }
 
   function canEditCellForStaff(staffObj) {
-    return canEditRoster() || canLeaderEditStaff(staffObj);
+    return canEditRoster() || canLeaderEditStaff(staffObj) || canSelfEditStaff(staffObj);
   }
 
   function syncRosterEditModeUI() {
     const isAdmin = isRosterAdmin();
     const isLeader = isRosterLeader();
-    if (!isAdmin && !isLeader && rosterEditMode) {
+    const isSelf = isRosterSelfEditor();
+    if (!isAdmin && !isLeader && !isSelf && rosterEditMode) {
       rosterEditMode = false;
     }
-    const editing = (isAdmin || isLeader) && rosterEditMode;
+    const editing = (isAdmin || isLeader || isSelf) && rosterEditMode;
     const leaderGroup = isLeader ? getRosterLeaderGroup() : '';
+    const selfCode = isSelf ? getRosterSelfEditableStaffCode() : '';
     const btn = document.getElementById('btnToggleRosterEdit');
     if (btn) {
-      if (!isAdmin && !isLeader) {
+      if (!isAdmin && !isLeader && !isSelf) {
         btn.classList.add('hidden');
       } else {
         btn.innerHTML = editing
           ? '<span>✓ Xong (Khóa)</span>'
-          : (isLeader ? '<span>✏️ Sửa lịch tổ</span>' : '<span>✏️ Sửa lịch</span>');
+          : (isLeader
+              ? '<span>✏️ Sửa lịch tổ</span>'
+              : (isSelf ? '<span>✏️ Sửa lịch của tôi</span>' : '<span>✏️ Sửa lịch</span>'));
         btn.className = editing
           ? 'px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5 ring-2 ring-amber-300/80'
           : (isLeader
               ? 'px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5'
-              : 'px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5');
+              : (isSelf
+                  ? 'px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5'
+                  : 'px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5'));
         btn.title = editing
           ? 'Lưu và khóa lại chế độ chỉ xem'
-          : (isLeader ? `Bật chỉnh sửa trạng thái OT / nghỉ cho tổ ${leaderGroup}` : 'Bật chế độ chỉnh sửa để sắp/sửa lịch đi ca');
+          : (isLeader
+              ? `Bật chỉnh sửa trạng thái OT / nghỉ cho tổ ${leaderGroup}`
+              : (isSelf
+                  ? `Bật chỉnh sửa lịch đi ca của bản thân (${selfCode})`
+                  : 'Bật chế độ chỉnh sửa để sắp/sửa lịch đi ca'));
       }
     }
     const badge = document.getElementById('rosterEditStatusBadge');
     if (badge) {
-      if (!isAdmin && !isLeader) {
+      if (!isAdmin && !isLeader && !isSelf) {
         badge.classList.add('hidden');
       } else if (isLeader) {
         badge.textContent = editing ? `✏️ Đang sửa (${leaderGroup})` : `⭐ Tổ ${leaderGroup}`;
         badge.className = editing
           ? 'px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[10px] font-bold whitespace-nowrap'
           : 'px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-bold whitespace-nowrap';
+      } else if (isSelf) {
+        badge.textContent = editing ? `✏️ Đang sửa (${selfCode})` : `👤 Tự sửa lịch (${selfCode})`;
+        badge.className = editing
+          ? 'px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[10px] font-bold whitespace-nowrap'
+          : 'px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 text-[10px] font-bold whitespace-nowrap';
       } else {
         badge.textContent = editing ? '✏️ Đang sửa lịch' : '🔒 Chỉ xem';
         badge.className = editing
@@ -425,6 +471,8 @@
     rosterEditMode = next;
     const isLeader = isRosterLeader();
     const leaderGroup = isLeader ? getRosterLeaderGroup() : '';
+    const isSelf = isRosterSelfEditor();
+    const selfCode = isSelf ? getRosterSelfEditableStaffCode() : '';
     if (next && isLeader && leaderGroup) {
       _expandedRosterGroups.add(leaderGroup);
     }
@@ -435,7 +483,9 @@
         showToast(
           isLeader
             ? `✏️ Đã mở chế độ sửa tổ ${leaderGroup} — bấm vào ô nhân viên để đổi tăng ca / nghỉ`
-            : '✏️ Đã mở chế độ Sửa Lịch — chọn cọ hoặc bấm ô để xếp ca',
+            : (isSelf
+                ? `✏️ Đã mở chế độ tự sửa lịch (${selfCode}) — bấm vào các ô của bạn để đổi ca / OT / nghỉ`
+                : '✏️ Đã mở chế độ Sửa Lịch — chọn cọ hoặc bấm ô để xếp ca'),
           '✏️'
         );
       } else {
@@ -1004,7 +1054,7 @@
     const staff = getStaffList();
     const src = staff.find(m => m.code === sourceCode);
     if (!src) return;
-    if (!canEditCellForStaff(src)) return;
+    if (!canEditRoster() && !canLeaderEditStaff(src)) return;
     const members = staff.filter(m => m.group === src.group && m.code !== src.code);
     if (members.length === 0) {
       showToast(`Tổ ${src.group} chỉ có 1 người.`, 'ℹ️');
@@ -1310,7 +1360,11 @@
     const rawGroups = Array.from(new Set(staff.map(m => m.group)));
     const groupOrder = sortGroupsForPeriod(rawGroups, dates, allStaff);
     const expandedKey = Array.from(_expandedRosterGroups).sort().join(',');
-    const roleKey = isRosterAdmin() ? 'A' : (isRosterLeader() ? 'L:' + getRosterLeaderGroup() : 'W');
+    const roleKey = isRosterAdmin()
+      ? 'A'
+      : (isRosterLeader()
+          ? 'L:' + getRosterLeaderGroup()
+          : (isRosterSelfEditor() ? 'S:' + getRosterSelfEditableStaffCode() : 'W'));
     const structureKey = `${rosterViewMode}|${dates[0]?.iso || ''}|${dates.length}|${roleKey}|${rosterEditMode ? 1 : 0}|${kw ? 1 : 0}|${expandedKey}|${groupOrder.join(',')}|${staff.map(m => `${m.id}:${m.code}:${m.name}:${m.group}:${m.position || ''}:${m.supplyOperator || ''}:${m.isSupplyOperator ? 1 : 0}:${m.isLeader === true ? 1 : (m.isLeader === false ? 0 : '')}`).join(',')}`;
     // Fast path: cập nhật in-place các ô thay đổi, không dựng lại cả bảng / không nhảy cuộn
     if (container.firstElementChild && structureKey === _lastRenderedStructureKey && _rosterCellBtnMap.size > 0) {
@@ -1414,7 +1468,9 @@
           let workDays = 0;
           let totalOt = 0;
           const canLeaderEditThisRow = canLeaderEditStaff(m);
-          const canEditThisRow = canEdit || canLeaderEditThisRow;
+          const canSelfEditThisRow = canSelfEditStaff(m);
+          const canScopedEditThisRow = canLeaderEditThisRow || canSelfEditThisRow;
+          const canEditThisRow = canEdit || canScopedEditThisRow;
           const cellsHtml = dates.map(d => {
             const raw = getRosterShift(d.iso, m.code);
             const { shift: sc, ot } = parseRosterCell(raw);
@@ -1424,9 +1480,9 @@
             const escapedCodeJs = escapeHtml(m.code).replace(/'/g, '&#39;');
             const clickAttr = canEdit
               ? `onmousedown="onRosterCellMouseDown(event, '${d.iso}', '${escapedCodeJs}')" onmouseenter="onRosterCellMouseEnter('${d.iso}', '${escapedCodeJs}')" onclick="onRosterCellClick('${d.iso}', '${escapedCodeJs}', this, event)" oncontextmenu="event.preventDefault(); openRosterQuickPopover('${d.iso}', '${escapedCodeJs}', this, event)"`
-              : (canLeaderEditThisRow ? `onclick="openRosterQuickPopover('${d.iso}', '${escapedCodeJs}', this, event)"` : '');
+              : (canScopedEditThisRow ? `onclick="openRosterQuickPopover('${d.iso}', '${escapedCodeJs}', this, event)"` : '');
             const sunBg = !info && d.isSunday ? 'bg-rose-50/40 dark:bg-rose-950/15' : '';
-            const baseTitle = `${m.name}${isLeaderRow ? ' (Line Leader)' : (canLeaderEditThisRow ? ' (Bấm để sửa trạng thái)' : '')} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}`;
+            const baseTitle = `${m.name}${isLeaderRow ? ' (Line Leader)' : (canLeaderEditThisRow ? ' (Bấm để sửa trạng thái)' : (canSelfEditThisRow ? ' (Bấm để sửa lịch của bạn)' : ''))} • ${d.dowLabel} ${d.dayNum}/${d.monthNum}`;
             const fullTitle = `${baseTitle}${info ? ' • ' + info.label : ''}${ot > 0 ? ' • Tăng ca +' + ot + 'h' : ''}`;
             return `
               <td class="p-1 text-center border-b border-slate-100 dark:border-slate-800/70 border-l border-slate-100 dark:border-slate-800/80 ${d.isToday ? 'bg-blue-50/40 dark:bg-sky-950/20' : sunBg}">
@@ -1958,6 +2014,10 @@
         showToast(rosterEditMode
           ? `🔒 Bạn chỉ có quyền sửa nhân viên thuộc tổ ${getRosterLeaderGroup()}!`
           : '🔒 Hãy bấm "✏️ Sửa lịch tổ" trước khi chỉnh sửa!', '🔒');
+      } else if (isRosterSelfEditor()) {
+        showToast(rosterEditMode
+          ? `🔒 Bạn chỉ có quyền sửa lịch của bản thân (${getRosterSelfEditableStaffCode()})!`
+          : '🔒 Hãy bấm "✏️ Sửa lịch của tôi" trước khi chỉnh sửa!', '🔒');
       }
       return;
     }
@@ -2058,6 +2118,7 @@
 
   window.renderRoster = renderRoster;
   window.toggleRosterEditMode = toggleRosterEditMode;
+  window.canToggleRosterEdit = canToggleRosterEdit;
   window.exitRosterEditModeIfActive = exitRosterEditModeIfActive;
   window.openRosterQuickPopover = openRosterQuickPopover;
   window.openRosterCellEditor = openRosterQuickPopover;

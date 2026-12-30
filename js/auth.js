@@ -177,7 +177,7 @@
         if (typeof setViewMode === 'function') setViewMode('tabs');
         if (typeof switchTab === 'function') switchTab('schedule');
       }
-      if (typeof exitRosterEditModeIfActive === 'function' && role === 'worker') {
+      if (typeof exitRosterEditModeIfActive === 'function' && role === 'worker' && !(typeof canToggleRosterEdit === 'function' && canToggleRosterEdit())) {
         exitRosterEditModeIfActive();
       }
       updateUserAuthUI();
