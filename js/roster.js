@@ -1597,8 +1597,8 @@
       <table class="w-full text-left border-separate border-spacing-0 text-xs">
         <thead class="bg-slate-50 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 sticky top-0 z-20">
           <tr>
-            <th class="sm:sticky sm:left-0 z-20 sm:z-30 bg-slate-50 dark:bg-slate-900 px-1.5 sm:px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[68px] w-[68px] max-w-[68px] sm:min-w-[92px] sm:w-[92px] sm:max-w-[92px]">Mã NV</th>
-            <th class="sticky left-0 sm:left-[92px] z-30 bg-slate-50 dark:bg-slate-900 px-2 sm:px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 shadow-[4px_0_10px_-3px_rgba(15,23,42,0.12)] dark:shadow-[4px_0_12px_-3px_rgba(0,0,0,0.45)] min-w-[136px] w-[142px] max-w-[148px] sm:min-w-[190px] sm:w-auto sm:max-w-none">Họ Tên</th>
+            <th class="sm:sticky sm:left-0 z-20 sm:z-30 bg-slate-50 dark:bg-slate-900 px-1.5 sm:px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 min-w-[68px] w-[68px] max-w-[68px] sm:min-w-[92px] sm:w-[92px] sm:max-w-[92px]">Emp ID</th>
+            <th class="sticky left-0 sm:left-[92px] z-30 bg-slate-50 dark:bg-slate-900 px-2 sm:px-2.5 py-2.5 border-b border-r border-slate-200 dark:border-slate-700 shadow-[4px_0_10px_-3px_rgba(15,23,42,0.12)] dark:shadow-[4px_0_12px_-3px_rgba(0,0,0,0.45)] min-w-[136px] w-[142px] max-w-[148px] sm:min-w-[190px] sm:w-auto sm:max-w-none">Full Name</th>
             ${headDaysHtml}
             <th class="px-2 py-2.5 text-center border-b border-l border-slate-200 dark:border-slate-700 min-w-[68px]">Công/OT</th>
           </tr>
